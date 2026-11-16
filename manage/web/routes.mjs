@@ -12,8 +12,8 @@ const MAX_TRIES = 5
 const LOCKOUT_MS = 15 * 60 * 1000
 const MAX_BODY = 128 * 1024
 const ENVS = ['stage', 'prod']
-const READ_OPS = new Set(['search_sensors', 'list_licenses', 'search_customers', 'customer_schema'])
-const FIELDS = ['query', 'field', 'limit', 'offset']
+const READ_OPS = new Set(['search_sensors', 'list_licenses', 'search_customers', 'customer_schema', 'metrics'])
+const FIELDS = ['query', 'field', 'limit', 'offset', 'sort', 'dir', 'hours', 'level']
 
 const same = (a, b) => {
   const x = Buffer.from(String(a))

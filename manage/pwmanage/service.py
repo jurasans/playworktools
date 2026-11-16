@@ -3,13 +3,13 @@ import getpass
 import socket
 import uuid
 
-from . import actions, db, search
+from . import actions, db, metrics, search
 from .audit import Audit
 from .config import ENVS, MAX_ROWS, TIERS, env_for
 from .search import UserError
 
 READ_OPS = ("search_sensors", "list_licenses", "search_customers", "customer_schema")
-ALL_OPS = READ_OPS + ("preview", "apply", "info")
+ALL_OPS = READ_OPS + ("preview", "apply", "info", "metrics")
 RETRIES = 3
 
 
@@ -20,11 +20,13 @@ def _who(request):
 def _read(conn, op, request):
     if op == "search_sensors":
         return search.search_sensors(conn, request.get("query", ""), request.get("field", "any"),
-                                    request.get("limit"), request.get("offset"))
+                                    request.get("limit"), request.get("offset"),
+                                    request.get("sort"), request.get("dir"))
     if op == "list_licenses":
         return search.list_licenses(conn)
     if op == "search_customers":
-        return search.search_customers(conn, request.get("query", ""), request.get("limit"), request.get("offset"))
+        return search.search_customers(conn, request.get("query", ""), request.get("limit"), request.get("offset"),
+                                       request.get("sort"), request.get("dir"))
     if op == "customer_schema":
         return {"columns": [{"name": n, "type": t} for n, t in search.customer_schema(conn)]}
     schema = search.customer_schema(conn)
@@ -74,6 +76,10 @@ def handle(request, connect=db.connect, audit=None):
             # The commit already happened: a logging failure now is reported, never turned into a failure.
             warning = _log(audit, request, request_id, {"stage": "done", "applied": len(done)})
             return {**result, "audit_warning": warning} if warning else result
+        if op == "metrics":  # CloudWatch only: no database connection is opened for it
+            result = metrics.collect(env.name, request.get("hours"), request.get("level"))
+            _log(audit, request, request_id, {"op": op, "hours": result["hours"]})
+            return {"ok": True, **result}
         conn = connect(env)
         try:
             result = _read(conn, op, request)

@@ -31,7 +31,25 @@ ok()   { printf "${GREEN}✓${NC} %s\n" "$*"; }
 info() { printf "${CYAN}→${NC} %s\n" "$*"; }
 warn() { printf "${YELLOW}⚠${NC}  %s\n" "$*"; }
 fail() { printf "${RED}✗${NC} %s\n" "$*" >&2; exit 1; }
-step() { printf "\n${CYAN}── %s ${NC}\n" "$*"; }
+# "[progress] N% label" lines (tools/build/progress.mjs): N is mapped into PROGRESS_LO..PROGRESS_HI when a parent script gave us a slice.
+PR_LO="${PROGRESS_LO:-0}"; PR_HI="${PROGRESS_HI:-100}"
+progress() { printf "[progress] %d%% %s\n" $(( PR_LO + $1 * (PR_HI - PR_LO) / 100 )) "$2"; }
+step() {
+  printf "\n${CYAN}── %s ${NC}\n" "$*"
+  case "$1" in
+    "Java") progress 2 "checking Java" ;;
+    "Android SDK") progress 4 "checking Android SDK" ;;
+    "Node") progress 5 "checking Node" ;;
+    "SensorPlugin (early sync)") progress 6 "syncing SensorPlugin" ;;
+    "npm install") progress 8 "npm install" ;;
+    "Adding Android platform") progress 14 "adding Android platform" ;;
+    "Web build") progress 20 "web build" ;;
+    "cap sync") progress 45 "capacitor sync" ;;
+    "Launcher icons") progress 48 "launcher icons" ;;
+    "Gradle") progress 52 "gradle starting" ;;
+    "Install") progress 99 "installing on device" ;;
+  esac
+}
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -497,6 +515,36 @@ if [ -f "$MANIFEST" ]; then
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
+# 7f2. BLUETOOTH_SCAN neverForLocation — without it Android 12+ returns no scan results unless location is granted and on,
+#      with no error. bluetooth-le declares the permission flag-less, hence tools:node="replace".
+# ─────────────────────────────────────────────────────────────────────────────
+[ -f "$MANIFEST" ] || fail "AndroidManifest.xml not found: $MANIFEST"
+if grep -q "neverForLocation" "$MANIFEST"; then
+  ok "BLUETOOTH_SCAN neverForLocation already set in AndroidManifest.xml"
+else
+  info "Injecting BLUETOOTH_SCAN neverForLocation into AndroidManifest.xml..."
+  grep -q "xmlns:tools=" "$MANIFEST" || sed -i 's#\(xmlns:android="http://schemas.android.com/apk/res/android"\)#\1 xmlns:tools="http://schemas.android.com/tools"#' "$MANIFEST"
+  sed -i 's#</manifest>#\n    <uses-permission\n        android:name="android.permission.BLUETOOTH_SCAN"\n        android:usesPermissionFlags="neverForLocation"\n        tools:targetApi="s"\n        tools:node="replace" />\n</manifest>#' "$MANIFEST"
+fi
+{ grep -q 'android:usesPermissionFlags="neverForLocation"' "$MANIFEST" && grep -q "xmlns:tools=" "$MANIFEST"; } \
+  || fail "BLUETOOTH_SCAN neverForLocation was not applied: balls would not be found on Android 12+"
+ok "BLUETOOTH_SCAN neverForLocation verified"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7f3. VERSION ON A FRESH SCAFFOLD — Capacitor's template says 1 / "1.0", and nightly/debug builds never write it.
+#      Only the untouched template is patched; an existing version is left alone.
+# ─────────────────────────────────────────────────────────────────────────────
+VERSION_GRADLE="$ROOT/android/app/build.gradle"
+if grep -qE '^\s*versionCode 1\s*$' "$VERSION_GRADLE" && grep -qE 'versionName "1\.0"' "$VERSION_GRADLE" && [ -f "$ROOT/version.json" ]; then
+  VER_NAME="$(cd "$ROOT" && node -p "require('./version.json').version")"
+  VER_CODE="$(cd "$ROOT" && node -p "require('./version.json').versionCode")"
+  sed -i -E "s/(versionCode )1[[:space:]]*$/\1$VER_CODE/; s/(versionName )\"1\.0\"/\1\"$VER_NAME\"/" "$VERSION_GRADLE"
+  { grep -qE "versionCode $VER_CODE\b" "$VERSION_GRADLE" && grep -qF "versionName \"$VER_NAME\"" "$VERSION_GRADLE"; } \
+    || fail "version.json was not applied to app/build.gradle"
+  ok "Fresh scaffold set to version $VER_NAME ($VER_CODE)"
+fi
+
+# ─────────────────────────────────────────────────────────────────────────────
 # 7g. RELEASE SIGNING CONFIG (idempotent) — a genuinely regenerated android/
 #     tree (`cap add android`, from Capacitor's own template) ships a
 #     `release { minifyEnabled false; proguardFiles ... }` block with NO
@@ -620,12 +668,12 @@ step "Gradle"
 cd "$ROOT/android"
 
 if [ "$BUILD_TYPE" = "release" ]; then
-  ./gradlew assembleRelease
+  ./gradlew assembleRelease 2>&1 | node "$ROOT/tools/build/gradle-progress.mjs" release 52 98
   # signingConfigs.playwork (android/app/build.gradle) is applied to the release
   # build type too, so Gradle names the output "app-release.apk", not "-unsigned".
   APK_PATH="$ROOT/android/app/build/outputs/apk/release/app-release.apk"
 else
-  ./gradlew assembleDebug
+  ./gradlew assembleDebug 2>&1 | node "$ROOT/tools/build/gradle-progress.mjs" debug 52 98
   APK_PATH="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 fi
 
@@ -665,4 +713,5 @@ fi
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo -e "  ${GREEN}✓ Done${NC}  [${BUILD_TYPE}]"
+progress 100 "done"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
