@@ -1,6 +1,7 @@
 """Markdown the Ask chat shows and stores: the session file keeps this source, the page renders it safely."""
 import datetime as dt
 import decimal
+import re
 
 from .config import MAX_ROWS
 
@@ -50,6 +51,16 @@ def table(columns, rows, total=None) -> str:
     return out
 
 
+SENT_ROWS = 50
+_MASKED = re.compile(r"(^|_)(user|device)_id$", re.I)
+
+
+def masked_rows(columns, rows, limit=SENT_ROWS):
+    """The part of a result Claude may see to write the answer: at most 50 rows, user_id and device_id values masked."""
+    hide = [bool(_MASKED.search(str(c))) for c in columns]
+    return [[("<masked>" if h and v is not None else v) for h, v in zip(hide, row)] for row in rows[:limit]]
+
+
 def sql_block(sql: str) -> str:
     return "```sql\n" + sql.replace("```", "'''") + "\n```"
 
@@ -76,17 +87,34 @@ def metrics_tables(result) -> str:
     return "\n\n".join(parts)
 
 
+def _until(turn) -> str:
+    """Every answer from the local analytics copy says how fresh the copy is."""
+    if (turn.get("plan") or {}).get("source") != "analytics":
+        return ""
+    return f"\n\n_Analytics data up to {turn.get('data_up_to') or 'unknown'}; only users who gave analytics consent are counted._"
+
+
 def summary(turn) -> str:
-    """One plain sentence built from the result; rows never go to Claude, so it cannot write this."""
+    """The natural answer Claude wrote from the (masked) result, else one plain sentence built from the result."""
     plan = turn.get("plan") or {}
     if turn.get("error"):
         return f"{'Not run' if turn.get('status') == 'refused' else 'Failed'}: {turn['error']}"
     if turn.get("status") != "done":
         return ""
+    if turn.get("answer_text"):
+        return turn["answer_text"] + _until(turn)
     if plan.get("source") == "metrics":
         return f"Traffic and errors for the last {plan.get('hours')} hours (level {plan.get('level')})."
     count = turn.get("row_count") or 0
-    return "No rows matched." if not count else f"Found {count} row{'' if count == 1 else 's'}."
+    return ("No rows matched." if not count else f"Found {count} row{'' if count == 1 else 's'}.") + _until(turn)
+
+
+def _sent_note(turn) -> str:
+    sent = turn.get("sent_rows")
+    if sent is None:
+        return "no rows were sent to Claude."
+    return (f"the result ({sent} of {turn.get('row_count') or 0} rows, only the asked columns, user_id and device_id masked) "
+            "was sent to Claude to write the answer above" + ("." if turn.get("answer_text") else ", which did not answer, so the line above is the worker's."))
 
 
 def details_markdown(turn) -> str:
@@ -94,7 +122,9 @@ def details_markdown(turn) -> str:
     plan = turn.get("plan") or {}
     parts = []
     if turn.get("sql"):
-        parts.append("**Tool:** database query, read-only\n\n" + sql_block(turn["sql"]))
+        local = plan.get("source") == "analytics"
+        tool = "analytics query on the local export (SQLite, opened read-only)" if local else "database query, read-only"
+        parts.append(f"**Tool:** {tool}\n\n" + sql_block(turn["sql"]))
     elif plan.get("source") == "metrics":
         parts.append("**Tool:** CloudWatch metrics\n\n" + params_list(plan))
     else:
@@ -103,7 +133,7 @@ def details_markdown(turn) -> str:
         parts.append(f"**Result:** {turn.get('row_count') or 0} rows, fetched {turn.get('fetched_at')}.")
     parts.append("**How the response was generated:** Claude planned the query from the schema and the earlier plans only; "
                  "the worker checked it and ran it in a read-only transaction. The table is the database's rows, formatted; "
-                 "no rows were sent to Claude.")
+                 + _sent_note(turn))
     if turn.get("explanation"):
         parts.append("**Why this query:** " + turn["explanation"])
     return "\n\n".join(parts)

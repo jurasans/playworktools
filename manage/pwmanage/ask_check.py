@@ -70,7 +70,7 @@ def _top_level_limit(masked: str):
     return last
 
 
-def check_statement(sql) -> str:
+def check_statement(sql, extra_forbidden=()) -> str:
     """The statement to run and to show: one SELECT/WITH, comments removed, LIMIT forced to MAX_ROWS or less."""
     if not isinstance(sql, str) or not sql.strip():
         raise UserError("no statement was generated")
@@ -86,7 +86,7 @@ def check_statement(sql) -> str:
     if not first or first.group(0).upper() not in ("SELECT", "WITH"):
         raise UserError("only a SELECT (or WITH ... SELECT) statement is allowed")
     for word in WORD.findall(masked):
-        if word.upper() in FORBIDDEN:
+        if word.upper() in FORBIDDEN or word.upper() in extra_forbidden:
             raise UserError(f"the word {word.upper()} is not allowed in a question")
     limit = _top_level_limit(masked)
     if limit is None:

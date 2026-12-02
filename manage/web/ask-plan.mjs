@@ -1,5 +1,5 @@
-// Ask planner (WI-4): turns a question into a JSON plan with the Claude CLI. It sees the schema and earlier plans only,
-// never rows. Runs on the machine that has the CLI: the host-runner when spec-web is in Docker, else spec-web itself.
+// Ask planner (WI-4): turns a question into a JSON plan with the Claude CLI from the schema and earlier plans only, then
+// words the answer from the result (at most 50 rows, masked, built by the worker). Runs on the machine that has the CLI: the host-runner when spec-web is in Docker, else spec-web itself.
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 
@@ -12,12 +12,14 @@ const INSTRUCTIONS = `You turn one question about the Playwork licensing data in
 Shapes:
 {"source":"db","sql":"SELECT ...","explanation":"..."}  a PostgreSQL SELECT (or WITH ... SELECT) over the tables below.
 {"source":"metrics","hours":24,"level":"ALL","explanation":"..."}  traffic and error figures from CloudWatch for the register API (hours 1 to 336; level ALL, INFO, WARNING, ERROR or CRITICAL).
+{"source":"analytics","sql":"SELECT ...","explanation":"..."}  a SQLite SELECT over the analytics table below (app usage events copied from Firebase; only users who gave analytics consent).
 {"source":"unsupported","why":"...","explanation":""}  anything else.
 Rules:
 - One statement, no semicolon, no comments, read-only, and put a LIMIT of at most 200 on it.
 - Use only the tables and columns listed. Do not invent columns.
+- Select only the columns the question needs (for "balls that start with 2 in their MAC" that is the MAC and what was asked), never SELECT *.
 - "explanation" is Markdown, at most 400 characters: what you will run and why, about the question and the schema only.
-- Questions about analytics, Firebase events or app usage are not available: answer {"source":"unsupported","why":"Analytics and Firebase data are not available here.","explanation":""}.
+- Questions about analytics, Firebase events or app usage use the analytics table when one is listed below (SQLite syntax: json_extract(params, '$.name') reads a parameter). When no analytics table is listed they are not available: answer {"source":"unsupported","why":"Analytics export not set up yet.","explanation":""}.
 - A follow-up question refines the earlier plans listed under "Earlier questions".`
 
 // One shell line on Windows (claude is a .cmd shim there), so the arguments carry no spaces; the prompt goes in on stdin.
@@ -37,16 +39,21 @@ export function askClaude(prompt, timeoutMs = PLAN_TIMEOUT_MS) {
 
 const clip = (v, n) => String(v ?? '').slice(0, n)
 
-export function buildPrompt({ schema, meanings, history, question }) {
-  const tables = Object.entries(schema && typeof schema === 'object' ? schema : {})
-    .map(([t, cols]) => `${clip(t, 60)}(${(Array.isArray(cols) ? cols : []).slice(0, 60).map(([c, k]) => `${clip(c, 60)} ${clip(k, 40)}`).join(', ')})`).join('\n')
-  const notes = Object.entries(meanings && typeof meanings === 'object' ? meanings : {}).slice(0, 40).map(([k, v]) => `${clip(k, 80)}: ${clip(v, 200)}`).join('\n')
+const tablesText = (schema) => Object.entries(schema && typeof schema === 'object' ? schema : {})
+  .map(([t, cols]) => `${clip(t, 60)}(${(Array.isArray(cols) ? cols : []).slice(0, 60).map(([c, k]) => `${clip(c, 60)} ${clip(k, 40)}`).join(', ')})`).join('\n')
+const notesText = (meanings) => Object.entries(meanings && typeof meanings === 'object' ? meanings : {}).slice(0, 40).map(([k, v]) => `${clip(k, 80)}: ${clip(v, 200)}`).join('\n')
+
+export function buildPrompt({ schema, meanings, analyticsSchema, analyticsMeanings, history, question }) {
+  const tables = tablesText(schema)
+  const notes = notesText(meanings)
+  const analytics = analyticsSchema && Object.keys(analyticsSchema).length ? `\n\nAnalytics table (SQLite):\n${tablesText(analyticsSchema)}\n${notesText(analyticsMeanings)}` : ''
   const earlier = (Array.isArray(history) ? history : []).slice(-20).map((h, i) => `${i + 1}. ${clip(h?.question, 500)} -> ${clip(JSON.stringify(h?.plan ?? {}), 1500)}`).join('\n')
-  return `${INSTRUCTIONS}\n\nTables:\n${tables}\n\nColumn meanings:\n${notes}\n\nEarlier questions:\n${earlier || '(none)'}\n\nQuestion: ${clip(question, 1000)}\n`.slice(0, MAX_PROMPT)
+  return `${INSTRUCTIONS}\n\nTables:\n${tables}\n\nColumn meanings:\n${notes}${analytics}\n\nEarlier questions:\n${earlier || '(none)'}\n\nQuestion: ${clip(question, 1000)}\n`.slice(0, MAX_PROMPT)
 }
 
 /** The plan object the CLI answered with, or { error } when it is unreachable or answered badly. */
 export async function planQuestion(args, ask = askClaude) {
+  if (args?.mode === 'answer') return answerQuestion(args, ask)
   const raw = await ask(buildPrompt(args || {}))
   if (raw == null) return { error: 'The Claude CLI did not answer (not installed, not logged in, or over 20 seconds).' }
   const json = /\{[\s\S]*\}/.exec(String(raw))
@@ -55,4 +62,22 @@ export async function planQuestion(args, ask = askClaude) {
     const plan = JSON.parse(json[0])
     return plan && typeof plan === 'object' && !Array.isArray(plan) ? { plan } : { error: 'The planner did not answer with a plan.' }
   } catch { return { error: 'The planner did not answer with a plan.' } }
+}
+
+const ANSWER_INSTRUCTIONS = `You write the answer to one question about the Playwork licensing data, in plain English, from the result below.
+Reply with the answer only: one to three short sentences, Markdown allowed (a short list when naming several items). Start with the count or the fact asked (for example "3 balls start with 2: ..."). Say when the result is only the first rows of more. Never invent values that are not in the result. Values shown as <masked> are hidden on purpose: do not guess them.`
+
+export function buildAnswerPrompt({ question, columns, rows, row_count }) {
+  const shown = (Array.isArray(rows) ? rows : []).slice(0, 50)
+  const head = (Array.isArray(columns) ? columns : []).slice(0, 40).map((c) => clip(c, 60))
+  const lines = shown.map((r) => (Array.isArray(r) ? r : []).slice(0, 40).map((v) => clip(v, 200)).join(' | '))
+  const total = Number(row_count) || shown.length
+  return [ANSWER_INSTRUCTIONS, '', `Question: ${clip(question, 1000)}`, `Rows in the full result: ${total}; rows shown below: ${shown.length}`, '', head.join(' | '), ...lines, ''].join(String.fromCharCode(10)).slice(0, MAX_PROMPT)
+}
+
+/** { text } with the short natural answer, or { error } (the page then keeps the worker's own sentence). */
+export async function answerQuestion(args, ask = askClaude) {
+  const raw = await ask(buildAnswerPrompt(args || {}))
+  const text = raw == null ? '' : String(raw).trim()
+  return text ? { text: text.slice(0, 1500) } : { error: 'The Claude CLI did not answer.' }
 }

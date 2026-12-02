@@ -1,27 +1,29 @@
 """Ask (WI-4): plain-language read-only questions. Claude only plans; everything it says is checked here.
 
-Rows never leave this process except to the page: the planner gets the schema and earlier plans, never answers.
+The planner gets the schema and earlier plans; to word the answer Claude later gets at most 50 masked rows of the asked columns.
 """
 import json
 import re
 import threading
 import time
 
-from . import metrics
+from . import analytics_db, metrics
 from .ask_check import check_statement
-from .ask_md import details_markdown, json_value, metrics_tables, session_markdown, summary, table, turn_markdown
+from .ask_md import details_markdown, json_value, masked_rows, metrics_tables, session_markdown, summary, table, turn_markdown
 from .ask_store import Store
 from .config import MAX_ROWS
 from .search import UserError
 
 OPS = ("ask_context", "ask_plan", "ask_run", "ask_rerun", "ask_sessions", "ask_open", "ask_rename",
-       "ask_archive", "ask_restore", "ask_delete", "ask_export")
+       "ask_archive", "ask_restore", "ask_delete", "ask_export", "ask_payload", "ask_answer")
 TABLES = ("licenses", "sensors", "customers", "sensor_devices")
 STATEMENT_SECONDS = 15
 EXPLANATION_MAX = 400
+ANSWER_MAX = 1500
 QUESTION_MAX = 1000
 LEVELS = ("ALL", "INFO", "WARNING", "ERROR", "CRITICAL")
-NOT_AVAILABLE = "This question needs data Ask does not have (analytics or Firebase events are not available here)."
+NOT_AVAILABLE = "This question needs data that is not available to Ask."
+SQL_SOURCES = ("db", "analytics")
 
 # What the column names alone do not say; sent to the planner next to the schema.
 MEANINGS = {
@@ -55,11 +57,11 @@ def parse_plan(raw) -> dict:
         raise UserError("the planner's plan was not an object")
     explanation = str(raw.get("explanation") or "").strip()[:EXPLANATION_MAX]
     source = raw.get("source")
-    if source == "db":
+    if source in SQL_SOURCES:
         sql = raw.get("sql")
         if not isinstance(sql, str):
             raise UserError("the plan has no statement")
-        return {"source": "db", "sql": sql, "explanation": explanation}
+        return {"source": source, "sql": sql, "explanation": explanation}
     if source == "metrics":
         return {"source": "metrics", "hours": _hours(raw.get("hours")), "level": _level(raw.get("level")), "explanation": explanation}
     why = str(raw.get("why") or "").strip()[:EXPLANATION_MAX] if source == "unsupported" else ""
@@ -153,6 +155,16 @@ def _execute(turn, env_name, conn):
         turn["sql"] = sql
         columns, rows = _timed(lambda: run_readonly(conn, sql), STATEMENT_SECONDS, getattr(conn, "kill", None))
         turn.update(columns=columns, rows=rows, row_count=len(rows), answer_md=table(columns, rows))
+    elif plan["source"] == "analytics":
+        sql = check_statement(turn["sql"], analytics_db.SQLITE_FORBIDDEN)
+        try:
+            columns, rows = analytics_db.run_query(sql, STATEMENT_SECONDS, MAX_ROWS)
+        except TimeoutError as error:
+            raise Timeout(str(error))
+        rows = [[json_value(v) for v in row] for row in rows]
+        until = analytics_db.data_up_to()
+        turn.update(sql=sql, columns=columns, rows=rows, row_count=len(rows), data_up_to=until,
+                    answer_md=table(columns, rows))
     else:
         result = _timed(lambda: metrics.collect(env_name, plan["hours"], plan["level"]), STATEMENT_SECONDS)
         turn.update(row_count=len(result["apis"]) + len(result["lambdas"]) + len(result["traffic"]["balls"]),
@@ -192,15 +204,31 @@ def dispatch(request, env_name, connect, env, store=None):
             schema = _schema(conn)
         finally:
             conn.close()
-        return {"ok": True, "schema": schema, "meanings": MEANINGS, "history": _history(session) if session else []}, None
+        return {"ok": True, "schema": schema, "meanings": MEANINGS, "history": _history(session) if session else [],
+                "analytics_schema": analytics_db.schema(), "analytics_meanings": analytics_db.MEANINGS}, None
     if op == "ask_plan":
         return _plan_turn(request, env_name, store)
     session = store.load(env_name, request.get("session"))
     turn = next((t for t in session["turns"] if t["id"] == request.get("turn")), None)
     if turn is None:
         raise UserError("that question does not exist")
+    if op == "ask_payload":
+        if turn.get("status") != "done" or turn["plan"]["source"] not in SQL_SOURCES:
+            return {"ok": True, "payload": None}, None
+        return {"ok": True, "payload": {"question": turn["question"], "columns": turn["columns"], "row_count": turn["row_count"],
+                                        "rows": masked_rows(turn["columns"], turn["rows"])}}, None
+    if op == "ask_answer":
+        if turn.get("status") != "done" or turn["plan"]["source"] not in SQL_SOURCES:
+            raise UserError("that question has no result to answer")
+        sent = min(len(turn["rows"]), 50)
+        text = str(request.get("text") or "").strip()[:ANSWER_MAX]
+        turn["sent_rows"] = sent
+        turn["answer_text"] = text or None
+        store.save(env_name, session)
+        return {"ok": True, "session": _view(session), "turn": turn["id"]}, {"session": session["id"], "sent_to_claude": True,
+                                                                             "sent_rows": sent, "answered": bool(text)}
     if op == "ask_rerun":
-        if turn.get("plan", {}).get("source") not in ("db", "metrics") or turn.get("status") == "refused":
+        if turn.get("plan", {}).get("source") not in (*SQL_SOURCES, "metrics") or turn.get("status") == "refused":
             raise UserError("that question has nothing to run again")
         copy = {k: turn[k] for k in ("question", "plan", "explanation", "sql") if k in turn}
         copy.update(status="planned", rerun_of=turn["id"], actor=str(request.get("actor") or "unknown"))
@@ -226,6 +254,10 @@ def _plan_turn(request, env_name, store):
         turn["plan"], turn["explanation"] = plan, plan.get("explanation", "")
         if plan["source"] == "db":
             turn["sql"] = check_statement(plan["sql"])
+        elif plan["source"] == "analytics":
+            if not analytics_db.is_set_up():
+                raise UserError(analytics_db.NOT_SET_UP)
+            turn["sql"] = check_statement(plan["sql"], analytics_db.SQLITE_FORBIDDEN)
         elif plan["source"] == "unsupported":
             turn.update(status="refused", error=plan["why"])
     except UserError as error:  # the statement is still shown (when there is one) with the reason it was refused

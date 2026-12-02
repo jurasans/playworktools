@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildPrompt, planQuestion, PLAN_MODEL, PLAN_EFFORT } from './ask-plan.mjs'
+import { buildPrompt, buildAnswerPrompt, planQuestion, PLAN_MODEL, PLAN_EFFORT } from './ask-plan.mjs'
 
 test('the planner model and effort match the images rewrite call', () => {
   assert.equal(PLAN_MODEL, 'claude-sonnet-5-5')
@@ -21,4 +21,25 @@ test('a JSON plan is extracted from the CLI text; bad or missing answers become 
   assert.ok((await planQuestion({ question: 'q' }, async () => 'no plan')).error)
   assert.ok((await planQuestion({ question: 'q' }, async () => '{broken')).error)
   assert.ok((await planQuestion({ question: 'q' }, async () => null)).error)
+})
+
+test('the planning prompt asks for only the needed columns', () => {
+  assert.match(buildPrompt({ question: 'q' }), /never SELECT \*/)
+})
+
+test('the answer prompt carries at most 50 rows and answer mode returns text or an error', async () => {
+  const rows = Array.from({ length: 80 }, (_, i) => [`M${i}`])
+  const p = buildAnswerPrompt({ question: 'q', columns: ['id'], rows, row_count: 80 })
+  assert.match(p, /M49/); assert.doesNotMatch(p, /M50/)
+  assert.match(p, /Rows in the full result: 80; rows shown below: 50/)
+  assert.deepEqual(await planQuestion({ mode: 'answer', question: 'q', columns: ['id'], rows: [] }, async () => '  3 balls.  '), { text: '3 balls.' })
+  assert.ok((await planQuestion({ mode: 'answer', question: 'q' }, async () => null)).error)
+})
+
+test('the analytics table is offered to the planner only when the local export exists', () => {
+  const withIt = buildPrompt({ analyticsSchema: { events: [['event_name', 'TEXT']] }, analyticsMeanings: { 'events.params': 'JSON' }, question: 'q' })
+  assert.match(withIt, /Analytics table \(SQLite\):\nevents\(event_name TEXT\)/)
+  assert.match(withIt, /"source":"analytics"/)
+  assert.doesNotMatch(buildPrompt({ question: 'q' }), /Analytics table \(SQLite\)/)
+  assert.match(buildPrompt({ question: 'q' }), /Analytics export not set up yet/)
 })

@@ -47,8 +47,8 @@ def test_parse_plan_refuses_bad_replies(raw):
         ask.parse_plan(raw)
 
 
-def test_analytics_and_unknown_sources_are_not_available():
-    for source in ("analytics", "firebase", "whatever", None):
+def test_firebase_and_unknown_sources_are_not_available():
+    for source in ("firebase", "whatever", None):
         plan = ask.parse_plan({"source": source, "sql": "SELECT 1"})
         assert plan["source"] == "unsupported" and "not available" in plan["why"]
 
@@ -88,6 +88,32 @@ def test_run_uses_a_read_only_transaction_and_rolls_back(store):
     assert "read-only" in turn["details_md"] and "SELECT" in turn["details_md"] and "no rows were sent to Claude" in turn["details_md"]
     assert turn["markdown"].index("| AA |") < turn["markdown"].index("How this was answered")
     assert audit.lines[-1]["op"] == "ask" and audit.lines[-1]["rows"] == 2 and audit.lines[-1]["who"]["user"] == "admin"
+
+
+def test_the_result_sent_to_claude_is_masked_capped_and_audited(store):
+    rows = [(f"M{i}", f"user{i}", None) for i in range(80)]
+    conn = FakeConn([("FROM sensors", {"columns": ["id", "user_id", "device_id"], "rows": rows})])
+    answer, _, _ = ask_db(store, "SELECT id, user_id, device_id FROM sensors", conn=conn)
+    sid, tid = answer["session"]["id"], answer["turn"]
+    call({"op": "ask_run", "session": sid, "turn": tid}, conn, store)
+    got, *_ = call({"op": "ask_payload", "session": sid, "turn": tid}, conn, store)
+    payload = got["payload"]
+    assert len(payload["rows"]) == 50 and payload["row_count"] == 80
+    assert payload["rows"][0] == ["M0", "<masked>", None] and "user1" not in str(payload)
+    done, _, audit = call({"op": "ask_answer", "session": sid, "turn": tid, "text": "80 balls: M0, M1 ..."}, conn, store)
+    turn = done["session"]["turns"][0]
+    assert turn["summary"] == "80 balls: M0, M1 ..." and turn["markdown"].startswith("80 balls")
+    assert "50 of 80 rows" in turn["details_md"] and "no rows were sent" not in turn["details_md"]
+    assert audit.lines[-1]["sent_to_claude"] is True and audit.lines[-1]["sent_rows"] == 50 and audit.lines[-1]["answered"]
+
+
+def test_without_an_answer_the_worker_sentence_stays_and_the_send_is_still_recorded(store):
+    conn = FakeConn([("FROM sensors", {"columns": ["id"], "rows": [("AA",)]})])
+    answer, _, _ = ask_db(store, conn=conn)
+    sid, tid = answer["session"]["id"], answer["turn"]
+    call({"op": "ask_run", "session": sid, "turn": tid}, conn, store)
+    done, _, audit = call({"op": "ask_answer", "session": sid, "turn": tid, "text": ""}, conn, store)
+    assert done["session"]["turns"][0]["summary"] == "Found 1 row." and audit.lines[-1]["answered"] is False
 
 
 def test_a_statement_that_fails_the_check_is_refused_and_never_runs(store):

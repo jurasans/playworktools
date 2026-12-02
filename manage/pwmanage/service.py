@@ -3,13 +3,13 @@ import getpass
 import socket
 import uuid
 
-from . import actions, ask, db, metrics, search
+from . import actions, analytics_db, ask, db, metrics, search
 from .audit import Audit
 from .config import ENVS, MAX_ROWS, TIERS, env_for
 from .search import UserError
 
 READ_OPS = ("search_sensors", "list_licenses", "search_customers", "customer_schema")
-ALL_OPS = READ_OPS + ("preview", "apply", "info", "metrics") + ask.OPS
+ALL_OPS = READ_OPS + ("preview", "apply", "info", "metrics") + ask.OPS + analytics_db.OPS
 RETRIES = 3
 
 
@@ -80,6 +80,12 @@ def handle(request, connect=db.connect, audit=None, store=None):
             result = metrics.collect(env.name, request.get("hours"), request.get("level"))
             _log(audit, request, request_id, {"op": op, "hours": result["hours"]})
             return {"ok": True, **result}
+        if op == "analytics_status":  # a local file only: no database, no cloud call
+            return analytics_db.status()
+        if op == "analytics_sync":  # BigQuery to the local file; the audit line says what was copied
+            result = analytics_db.sync()  # a failure is audited by the generic handler below
+            warning = _log(audit, request, request_id, {"status": "success", **result})
+            return {"ok": True, **result, "status": analytics_db.status(), **({"audit_warning": warning} if warning else {})}
         if op in ask.OPS:  # the page's unlock check already happened; the statement check and READ ONLY are here
             result, line = ask.dispatch(request, env.name, connect, env, store)
             if line is not None:
