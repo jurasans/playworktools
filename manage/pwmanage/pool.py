@@ -19,6 +19,21 @@ class Lease:
     def rollback(self):
         self._conn.rollback()
 
+    @property
+    def autocommit(self):
+        return self._conn.autocommit
+
+    @autocommit.setter
+    def autocommit(self, value):
+        self._conn.autocommit = value
+
+    def kill(self):
+        """Closes the real socket (a statement ran too long); the worker then drops this connection."""
+        try:
+            self._conn.close()
+        except Exception:
+            pass
+
     def close(self):
         try:
             self._conn.rollback()

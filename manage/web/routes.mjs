@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runManage, keepManage } from './run-python.mjs'
+import { planQuestion, PLAN_TIMEOUT_MS } from './ask-plan.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const IDLE_MS = 15 * 60 * 1000
@@ -14,6 +15,11 @@ const MAX_BODY = 128 * 1024
 const ENVS = ['stage', 'prod']
 const READ_OPS = new Set(['search_sensors', 'list_licenses', 'search_customers', 'customer_schema', 'metrics'])
 const FIELDS = ['query', 'field', 'limit', 'offset', 'sort', 'dir', 'hours', 'level']
+// Ask (WI-4): session ops pass straight through with only these fields; asking and re-running are rate limited below.
+const ASK_FIELDS = ['session', 'turn', 'title', 'search', 'archived']
+const ASK_OPS = new Set(['ask_sessions', 'ask_open', 'ask_export', 'ask_rename', 'ask_archive', 'ask_restore', 'ask_delete', 'ask_run', 'ask_rerun', 'ask_question'])
+const ASK_LIMIT = 20
+const ASK_WINDOW_MS = 15 * 60 * 1000
 
 const same = (a, b) => {
   const x = Buffer.from(String(a))
@@ -21,7 +27,7 @@ const same = (a, b) => {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
-export function createManage({ password = process.env.MANAGE_PASSWORD, run = defaultRunner, release: releaseFn = defaultRelease, now = () => Date.now() } = {}) {
+export function createManage({ password = process.env.MANAGE_PASSWORD, run = defaultRunner, release: releaseFn = defaultRelease, plan = defaultPlan, now = () => Date.now() } = {}) {
   const secret = randomBytes(32)
   const unlocked = new Map() // session key -> { env, until }
   let fails = 0
@@ -52,10 +58,40 @@ export function createManage({ password = process.env.MANAGE_PASSWORD, run = def
       return [401, { error: 'wrong password', ...stateFor(key) }]
     }
     fails = 0
-    unlocked.set(key, { env: body.env, until: now() + IDLE_MS })
+    unlocked.set(key, { env: body.env, until: now() + IDLE_MS, asks: [], busy: false })
     await release() // switching environment closes the other one's connection
     void Promise.resolve(run({ op: 'warm', env: body.env })).catch(() => {}) // the connection opens now, not on the first search
     return [200, stateFor(key)]
+  }
+
+  // One question at a time and 20 per unlock per 15 minutes; a refused try is not counted.
+  async function guarded(key, count, work) {
+    const live = unlocked.get(key)
+    live.asks = live.asks.filter((t) => t > now() - ASK_WINDOW_MS)
+    if (live.busy) return [429, { ok: false, kind: 'busy', error: 'One question at a time: wait for the current one to finish.' }]
+    if (count && live.asks.length >= ASK_LIMIT) return [429, { ok: false, kind: 'rate', error: `At most ${ASK_LIMIT} questions per 15 minutes after an unlock; try again later.` }]
+    if (count) live.asks.push(now())
+    live.busy = true
+    try { return [200, await work()] } finally { live.busy = false }
+  }
+
+  async function ask(key, actor, u, body) {
+    const op = body.op
+    const request = { op, env: u.env, actor }
+    for (const f of ASK_FIELDS) if (body[f] !== undefined) request[f] = body[f]
+    if (op === 'ask_question') {
+      const question = String(body.question ?? '').trim()
+      if (!question || question.length > 1000) return [400, { ok: false, kind: 'refused', error: 'type a question of up to 1000 characters' }]
+      return guarded(key, true, async () => {
+        const ctx = await run({ op: 'ask_context', env: u.env, actor, session: body.session })
+        if (!ctx.ok) return ctx
+        const planned = await plan({ schema: ctx.schema, meanings: ctx.meanings, history: ctx.history, question })
+        if (planned.error) return { ok: false, kind: 'planner', error: planned.error }
+        return run({ op: 'ask_plan', env: u.env, actor, session: body.session, question, plan: planned.plan })
+      })
+    }
+    if (op === 'ask_run' || op === 'ask_rerun') return guarded(key, op === 'ask_rerun', () => run(request))
+    return [200, await run(request)]
   }
 
   async function operate(key, actor, body) {
@@ -63,6 +99,11 @@ export function createManage({ password = process.env.MANAGE_PASSWORD, run = def
     if (!u.unlocked) return [423, { error: 'locked: enter the manage password', ...u }]
     if (body.env !== u.env) return [423, { error: `unlocked for ${u.env} only; unlock ${body.env} first`, ...u }]
     const op = body.op
+    if (String(op).startsWith('ask_')) {
+      if (!ASK_OPS.has(op)) return [400, { ok: false, kind: 'refused', error: 'unknown operation' }]
+      unlocked.get(key).until = now() + IDLE_MS
+      return ask(key, actor, u, body)
+    }
     let request
     if (READ_OPS.has(op)) {
       request = { op, env: u.env, actor }
@@ -123,6 +164,20 @@ async function defaultRelease(envs) {
   if (!token) return
   const base = process.env.HOST_RUNNER_URL || 'http://host.docker.internal:8899'
   await fetch(`${base}/manage/keep`, { method: 'POST', headers: { 'x-runner-token': token, 'content-type': 'application/json' }, body: JSON.stringify({ envs }), signal: AbortSignal.timeout(10_000) })
+}
+
+// Planning needs the Claude CLI, which only the host has: in Docker the host-runner does it (same token as /manage/run).
+async function defaultPlan(args) {
+  if (process.env.SPEC_WEB_IN_DOCKER !== '1') return planQuestion(args)
+  const token = process.env.HOST_RUNNER_TOKEN
+  if (!token) return { error: 'HOST_RUNNER_TOKEN is not set for spec-web' }
+  const base = process.env.HOST_RUNNER_URL || 'http://host.docker.internal:8899'
+  try {
+    const r = await fetch(`${base}/manage/plan`, { method: 'POST', headers: { 'x-runner-token': token, 'content-type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(PLAN_TIMEOUT_MS + 5000) })
+    return await r.json()
+  } catch {
+    return { error: 'The host-runner is not running on your PC. Start it: npm run spec:host-runner' }
+  }
 }
 
 // In Docker the python scripts cannot run (no python, no AWS credentials): hand the request to the host-runner.

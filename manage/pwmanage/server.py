@@ -44,6 +44,8 @@ def make_handler(pool, audit_for=None):
         if request.get("op") == "warm":  # opened at unlock so the first real request does not pay for the connection
             return warm(name)
         answer = service.handle(request, connect=pool.connect, audit=audit_of(name))
+        if answer.get("kind") == "timeout":  # the stuck statement's socket was closed: connect afresh next time
+            pool.drop(name)
         if looks_dead(answer):
             pool.drop(name)  # the socket died (idle timeout, network): the next request connects afresh
             if request.get("op") != "apply":  # a write is never replayed on a guess: its stale guards would refuse anyway

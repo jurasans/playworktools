@@ -10,6 +10,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { validRunId, startWorker } from '../spec-web/runs-lib.mjs'
 import { rewriteWithClaude } from '../spec-web/images-rewrite.mjs'
 import { runManage, keepManage } from '../manage/web/run-python.mjs'
+import { planQuestion } from '../manage/web/ask-plan.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
@@ -115,6 +116,20 @@ const server = createServer((req, res) => {
       let request
       try { request = JSON.parse(body) } catch { return json(400, { error: 'bad json' }) }
       json(200, await runManage(request))
+    })
+    return
+  }
+
+  // Ask (WI-4): one-shot Claude plan from the schema and earlier plans only; no run window, answers in seconds. Never rows.
+  if (req.url === '/manage/plan' && req.method === 'POST') {
+    if (!process.env.HOST_RUNNER_TOKEN || process.env.HOST_RUNNER_TOKEN.length < 24) return json(403, { error: 'set a HOST_RUNNER_TOKEN of 24+ characters to use /manage/plan' })
+    if (!tokenOk(req.headers['x-runner-token'])) return json(401, { error: 'bad or missing token' })
+    let body = ''
+    req.on('data', (d) => { body += d; if (body.length > 131072) req.destroy() })
+    req.on('end', async () => {
+      let args
+      try { args = JSON.parse(body) } catch { return json(400, { error: 'bad json' }) }
+      json(200, await planQuestion(args))
     })
     return
   }

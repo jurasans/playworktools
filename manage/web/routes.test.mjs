@@ -112,3 +112,86 @@ test('locking, switching environment and idle expiry all tell the worker which e
   assert.equal(kept.length, before + 1)
   assert.deepEqual(kept.at(-1), [])
 })
+
+// Ask (WI-4)
+const ask = (h, body, key) => run(h, { env: 'stage', ...body }, key)
+function askFixture(extra = {}) {
+  const seen = []
+  const plans = []
+  const handle = createManage({
+    password: 'pw',
+    run: async (r) => { seen.push(r); return r.op === 'ask_context' ? { ok: true, schema: {}, meanings: {}, history: [] } : { ok: true, session: { id: 'x' } } },
+    plan: async (a) => { plans.push(a); return { plan: { source: 'db', sql: 'SELECT 1' } } },
+    release: async () => {},
+    ...extra,
+  })
+  return { handle, seen, plans }
+}
+
+test('ask operations need the unlock for that environment', async () => {
+  const { handle, seen } = askFixture()
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'hi' })).status, 423)
+  await unlock(handle, 'stage')
+  assert.equal((await ask(handle, { op: 'ask_sessions' })).status, 200)
+  // prod sessions are not listed (nor readable) while only stage is unlocked
+  assert.equal((await run(handle, { env: 'prod', op: 'ask_sessions' })).status, 423)
+  assert.equal((await run(handle, { env: 'prod', op: 'ask_open', session: 'a'.repeat(32) })).status, 423)
+  assert.ok(!seen.some((r) => r.env === 'prod'))
+})
+
+test('a question is planned from the schema and history, then stored, with only allowed fields', async () => {
+  const { handle, seen, plans } = askFixture()
+  await unlock(handle)
+  const r = await ask(handle, { op: 'ask_question', question: ' which balls? ', session: 's', sql: 'DROP', env2: 'prod' })
+  assert.equal(r.status, 200)
+  assert.deepEqual(seen.filter((x) => x.op !== 'warm').map((x) => x.op), ['ask_context', 'ask_plan'])
+  assert.equal(plans[0].question, 'which balls?')
+  const stored = seen.find((x) => x.op === 'ask_plan')
+  assert.deepEqual(stored, { op: 'ask_plan', env: 'stage', actor: 'admin', session: 's', question: 'which balls?', plan: { source: 'db', sql: 'SELECT 1' } })
+})
+
+test('a planner failure says so and stores nothing', async () => {
+  const { handle, seen } = askFixture({ plan: async () => ({ error: 'The Claude CLI did not answer' }) })
+  await unlock(handle)
+  const r = await ask(handle, { op: 'ask_question', question: 'q' })
+  assert.equal(r.body.ok, false)
+  assert.match(r.body.error, /CLI/)
+  assert.ok(!seen.some((x) => x.op === 'ask_plan'))
+})
+
+test('the 21st question within 15 minutes gets a 429, and an unlock starts a fresh count', async () => {
+  let t = 0
+  const { handle } = askFixture({ now: () => t })
+  await unlock(handle)
+  for (let i = 0; i < 20; i++) assert.equal((await ask(handle, { op: 'ask_question', question: 'q' })).status, 200)
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'q' })).status, 429)
+  t += 14 * 60 * 1000
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'q' })).status, 429)
+  t += 60 * 1000 + 1
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'q' })).status, 200)
+  for (let i = 0; i < 19; i++) await ask(handle, { op: 'ask_question', question: 'q' })
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'q' })).status, 429)
+  await unlock(handle)
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'q' })).status, 200)
+})
+
+test('only one question runs at a time', async () => {
+  let release
+  const gate = new Promise((ok) => { release = ok })
+  const { handle } = askFixture({ plan: async () => { await gate; return { plan: { source: 'unsupported' } } } })
+  await unlock(handle)
+  const first = ask(handle, { op: 'ask_question', question: 'a' })
+  await new Promise((ok) => setTimeout(ok, 20))
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'b' })).status, 429)
+  release()
+  assert.equal((await first).status, 200)
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'c' })).status, 200)
+})
+
+test('empty or oversized questions and unknown ask operations are refused', async () => {
+  const { handle } = askFixture()
+  await unlock(handle)
+  assert.equal((await ask(handle, { op: 'ask_question', question: '  ' })).status, 400)
+  assert.equal((await ask(handle, { op: 'ask_question', question: 'x'.repeat(1001) })).status, 400)
+  assert.equal((await ask(handle, { op: 'ask_sql', sql: 'DROP' })).status, 400)
+})

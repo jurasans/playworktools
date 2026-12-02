@@ -3,13 +3,13 @@ import getpass
 import socket
 import uuid
 
-from . import actions, db, metrics, search
+from . import actions, ask, db, metrics, search
 from .audit import Audit
 from .config import ENVS, MAX_ROWS, TIERS, env_for
 from .search import UserError
 
 READ_OPS = ("search_sensors", "list_licenses", "search_customers", "customer_schema")
-ALL_OPS = READ_OPS + ("preview", "apply", "info", "metrics")
+ALL_OPS = READ_OPS + ("preview", "apply", "info", "metrics") + ask.OPS
 RETRIES = 3
 
 
@@ -55,7 +55,7 @@ def _write(env, connect, request, audit, request_id):
     raise last
 
 
-def handle(request, connect=db.connect, audit=None):
+def handle(request, connect=db.connect, audit=None, store=None):
     """Never raises: refusals and failures come back as {ok: false, error, kind}."""
     request_id = uuid.uuid4().hex
     try:
@@ -80,6 +80,11 @@ def handle(request, connect=db.connect, audit=None):
             result = metrics.collect(env.name, request.get("hours"), request.get("level"))
             _log(audit, request, request_id, {"op": op, "hours": result["hours"]})
             return {"ok": True, **result}
+        if op in ask.OPS:  # the page's unlock check already happened; the statement check and READ ONLY are here
+            result, line = ask.dispatch(request, env.name, connect, env, store)
+            if line is not None:
+                _log(audit, request, request_id, {**line, "op": "ask" if op in ("ask_plan", "ask_run", "ask_rerun") else op})
+            return result
         conn = connect(env)
         try:
             result = _read(conn, op, request)
@@ -90,6 +95,9 @@ def handle(request, connect=db.connect, audit=None):
     except actions.Stale as error:
         _log_failure(audit, request, request_id, error)
         return {"ok": False, "kind": "stale", "error": str(error)}
+    except ask.Timeout as error:
+        _log_failure(audit, request, request_id, error)
+        return {"ok": False, "kind": "timeout", "error": str(error)}
     except UserError as error:
         return {"ok": False, "kind": "refused", "error": str(error)}
     except Exception as error:
