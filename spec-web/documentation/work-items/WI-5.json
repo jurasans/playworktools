@@ -1,0 +1,270 @@
+{
+  "id": "WI-5",
+  "domain": "backend",
+  "status": "in-qa",
+  "title": "Ask: local analytics source (BigQuery sandbox export)",
+  "createdBy": "ilia",
+  "createdAt": "2026-12-02T08:56:33.345Z",
+  "changes": [
+    {
+      "doc": "spec/backend-and-feedback",
+      "title": "backend-and-feedback.md",
+      "by": [
+        "ilia"
+      ],
+      "hunks": [
+        {
+          "aStart": 132,
+          "bStart": 132,
+          "lines": [
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": " ",
+              "s": "- **What:** an **Ask** side panel in the manage page (minimized, half or full, see Chat sessions below), under the same per-environment unlock (PREPROD or prod). A text box takes a question in plain language (\"which balls on a Basic licence have more than 40 users?\", \"5xx on the register route yesterday\"); the page shows what was run and the answer as a table. It lives in the manage tool, not in spec-web's own code, so spec-web keeps no AWS credentials and the unlock, audit and red/green theming apply unchanged."
+            },
+            {
+              "t": "-",
+              "s": "- **Sources (closed set).** (1) The licensing database: `licenses`, `sensors`, `customers`, `sensor_devices` (generated `SELECT`). (2) CloudWatch: only the figures `pwmanage/metrics.py` already collects (API Gateway, Lambda, register log lines per ball), chosen by parameters (`hours`, `level`), never a free-form Logs Insights query (cost and scan size). (3) **Firebase analytics: not available for now (owner's answer to WI-4 Q1).** Events sit in Firebase with no queryable export; the box answers \"not available\" for them. Setting up a Firebase-to-BigQuery export (a new Google Cloud dataset, with its own storage cost) so Ask can eventually answer analytics questions stays optional and undecided — it would be its own work item."
+            },
+            {
+              "t": "+",
+              "s": "- **Sources (closed set).** (1) The licensing database: `licenses`, `sensors`, `customers`, `sensor_devices` (generated `SELECT`). (2) CloudWatch: only the figures `pwmanage/metrics.py` already collects (API Gateway, Lambda, register log lines per ball), chosen by parameters (`hours`, `level`), never a free-form Logs Insights query (cost and scan size). (3) **Analytics (local export), WI-5, not built yet.** Firebase events cannot be queried where they are, so they are copied to this PC: Firebase is linked to **BigQuery on the no-cost Spark plan (the BigQuery sandbox, no billing)**, and a host script `tools/manage/analytics_sync.py` downloads the daily `events_*` export into a local SQLite file `tools/manage/state/analytics/events.sqlite` (gitignored), flattening each event to `event_date`, `event_timestamp`, `event_name`, `platform`, `app_version` and its parameters (including `sensorMacId`) as JSON, and **keeping rows after BigQuery drops them**, so the sandbox's table expiry does not lose history. Sync runs once a day (a Windows scheduled task next to the host-runner one) and from a **Sync now** button; the panel shows *data up to <date>* and every answer from this source repeats it. The script reads BigQuery with the owner's own Google login on the PC (`gcloud auth application-default login`); no key file is stored in the repo. Claude gets the SQLite schema, produces the same plan type with `{source: \"analytics\", sql}`, and the statement runs on the file opened **read-only** (`mode=ro`) after the same statement check, row cap and show-before-run step; rows still never go to Claude. Questions on it are available whichever environment is unlocked and are stored in that environment's sessions. **What it cannot answer:** only users who gave analytics consent send events, so counts describe consenting users, not the fleet; dev builds never report. **Open (to verify, ask as questions):** the BigQuery sandbox's table expiry (believed 60 days, not confirmed), that the Firebase project is on the Spark plan, and the 1 million events per day export cap. The owner links Firebase to BigQuery once in the Firebase console (Project settings, Integrations); until then the box answers \"analytics export not set up yet\" for these questions."
+            },
+            {
+              "t": " ",
+              "s": "- **Engine: the Claude CLI on the host, no API key.** The host-runner gets one more endpoint (same token model as `/prompt/rewrite`, same one-shot `claude -p --model claude-sonnet-5-5 --effort medium` as `images-rewrite.mjs`'s `REWRITE_MODEL`, no run window and not the single-slot run layer of `spec-web-agent-runs.md`, because a question must answer in seconds). Claude receives the question and the **schema only** (table and column names read from the database, plus the few column meanings written in this spec) and replies with one JSON object, `{source: \"db\", sql}` or `{source: \"metrics\", hours, level}` or `{source: \"unsupported\", why}`. Result rows are **never** sent back to Claude: the answer is the table itself. So clinic and customer data stays on the PC."
+            },
+            {
+              "t": " ",
+              "s": "- **Read-only is enforced three times, none of them trusting Claude:** (a) every Ask statement runs inside a `READ ONLY` transaction on the **existing `playwork_manage` role** (no new role: one less thing to create and grant on prod). The role can write (see *Database role*), so this layer matters: the database itself refuses a write in such a transaction. **Verified on stage (2026-12-02):** DSQL refuses a write in such a transaction (`25006 cannot execute UPDATE in a read-only transaction`), even an update matching no row. It must be opened with `START TRANSACTION READ ONLY` (or `BEGIN READ ONLY`); `SET TRANSACTION READ ONLY` is not supported by DSQL (`0A000`). The transaction is always rolled back after the query. So no second role is needed. (b) A statement check before running: exactly one statement, begins with `SELECT` or `WITH`, no `;` inside, none of `INSERT UPDATE DELETE DROP ALTER CREATE GRANT TRUNCATE COPY CALL SET` as words, `LIMIT` forced to at most `MAX_ROWS` (200). (c) The generated SQL is **shown before it runs** with a Run button, so a person always sees the statement; a statement that fails the check is refused with the reason."
+            }
+          ]
+        }
+      ],
+      "added": 1,
+      "removed": 1
+    }
+  ],
+  "analysis": {
+    "summary": "WI-5 replaces the Ask panel's third source (item (3) in the 'Sources (closed set)' bullet, still inside the not-yet-built WI-4 Ask feature) from 'Firebase analytics: not available for now' to a fully-specified local export path: Firebase is linked once (owner, manual Firebase-console step) to a no-cost BigQuery sandbox project, a new host script `tools/manage/analytics_sync.py` downloads the daily `events_*` export into a gitignored local SQLite file, kept forever even after BigQuery's own table expiry drops it, refreshed once a day by a new Windows scheduled task (a sibling of the existing host-runner task) or a 'Sync now' button, and Claude gains a third plan type `{source: 'analytics', sql}` run read-only against that file with the same statement-check/row-cap/show-before-run gates the DB and metrics sources already have. The edit already sits in the right place structurally (same bullet, same list position, same per-source density as its two siblings), so there is no section to relocate -- the remaining work is folding its three 'Open (to verify, ask as questions)' asides into real questions/an `**Open:**` line, and reaching into the two sibling documents that already describe the host-runner's scheduled task and the Ask panel's own testing/audit conventions so the new source is covered there too. Nothing is built yet (both WI-4's Ask panel and this source are 'not built yet' by the text's own label), so every hunk is a change, not documentation.",
+    "impact": [
+      {
+        "file": "docs/spec/spec-web-agent-runs.md",
+        "sections": "Running host-runner without a terminal",
+        "why": "this section is the canonical, already-corrected (by WI-4) description of the host-runner's own scheduled task (AtLogOn + the 5-minute watchdog trigger, both from install-host-runner-task.ps1). WI-5's daily sync task is explicitly 'a Windows scheduled task next to the host-runner one' -- a second, sibling task, not a third trigger on the same one -- so this section needs a short sibling entry (name/script/schedule) the same way it already states the host-runner task's own triggers, instead of leaving the only mention buried inside backend-and-feedback.md's Manage tool bullet."
+      },
+      {
+        "file": "docs/spec/spec-web-agent-runs.md",
+        "sections": "Runner health in the agent bar (WI-4)",
+        "why": "this bullet lists every action disabled while the host-runner is offline ('the Ask panel, and every other Manage/test/build/generation action'); if 'Sync now' and Claude's analytics plan call run through the host-runner (open question below, same pattern as the DB/metrics sources), they belong in this same disabled-while-offline list, not only described locally."
+      },
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manage tool (S-19) -> Audit",
+        "why": "the existing Audit bullet only describes logging Ask's questions (text, statement, row count, actor) to /playwork/manage/<env>; it is the sibling convention a sync run (daily or 'Sync now': rows copied, date range, success/failure) should follow so every host-side action against customer-adjacent data stays audited the same way, not just DB/metrics reads and writes."
+      },
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manage tool (S-19) -> Ask -> Tests",
+        "why": "the Ask section's own 'Tests' bullet enumerates pytest coverage per source/feature (statement check, metrics params, sessions, Markdown); the new analytics source needs the same treatment named there (SQLite mode=ro statement check, the sync script's flatten/upsert logic, the 'Sync now' route) rather than only existing in prose above it."
+      },
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manage tool (S-19) -> Ask -> Sources item (3), the pasted paragraph itself",
+        "why": "the paragraph's own 'Open (to verify, ask as questions)' clause is an instruction-to-self left inside finished prose (the respec house style forbids this -- 'no pasted leftovers ... > EDIT: notes'); it needs to become either a resolved `**Open:**` line stating the believed values plainly, or be dropped once the attached questions below are answered with defaults."
+      }
+    ],
+    "conflicts": [],
+    "codeGaps": [
+      "No tools/manage/analytics_sync.py, no tools/manage/state/analytics/ folder, no SQLite schema/flattening code exists anywhere in the repo.",
+      "tools/manage/.gitignore currently has no entry for a 'state/' folder at all (checked: only .venv/, __pycache__/, .pytest_cache/); both WI-4's tools/manage/state/ask/<env>/ and WI-5's tools/manage/state/analytics/events.sqlite need it gitignored, and neither has added it yet.",
+      "install-host-runner-task.ps1 only registers the one 'Playwork host-runner' task (AtLogOn + the WI-4 watchdog trigger); no script or task registers the new daily analytics-sync task described as 'next to' it.",
+      "tools/manage/pwmanage/service.py's ALL_OPS has no 'analytics'/'sync' op yet (currently search_sensors, list_licenses, search_customers, customer_schema, preview, apply, info, metrics -- Ask's own 'ask' op is equally unbuilt per WI-4's analysis), and tools/manage/web/page.html/routes.mjs have no 'Sync now' button or route.",
+      "No host-runner endpoint exists for a sync trigger (the precedent, /prompt/rewrite in tools/spec/host-runner.mjs, is for the Claude planning call only); if 'Sync now' must run outside the spec-web Docker container the same way Manage/Ask do, that endpoint does not exist yet either."
+    ],
+    "moves": [
+      {
+        "from": "inline inside the Sources bullet's prose, worded as an instruction to ask questions",
+        "to": "same bullet, reworded as a plain `**Open:**` sentence stating the believed values (60-day expiry, Spark plan, 1M events/day cap) as unconfirmed facts, once the attached questions are answered (with defaults) rather than re-asked at every future reading",
+        "what": "the 'Open (to verify, ask as questions)' aside at the end of the new Sources item (3) paragraph"
+      }
+    ],
+    "nonChanges": [],
+    "at": "2026-12-02T09:02:36.271Z"
+  },
+  "questions": [
+    {
+      "n": 1,
+      "blocking": false,
+      "text": "The BigQuery sandbox's table-expiry window is written as 'believed 60 days, not confirmed' -- analytics_sync.py already copies rows out before any expiry regardless of the real number, so this doesn't change what gets built. Should the spec just state it as an unconfirmed belief (as already written) until the owner checks the BigQuery console, or do you already know the real value? Default if unanswered: keep 'believed 60 days, not confirmed' and verify once the Firebase-BigQuery link is turned on.",
+      "answer": null
+    },
+    {
+      "n": 2,
+      "blocking": false,
+      "text": "The spec assumes the Firebase project is on BigQuery's no-cost Spark plan (no billing) -- unconfirmed. If it turns out not to be Spark, enabling the export could incur real GCP cost. Since the owner does the Firebase-console linking step by hand anyway (a human step, not something this work item's code controls), should the spec say anything more than 'to verify' here, e.g. a warning to check billing before linking? Default if unanswered: no change -- the existing 'until then the box answers analytics export not set up yet' fallback already means nothing runs before the owner acts.",
+      "answer": null
+    },
+    {
+      "n": 3,
+      "blocking": false,
+      "text": "BigQuery's sandbox export caps at 1,000,000 events/day. Should analytics_sync.py detect and log/flag a day that looks truncated at that cap (so a trainer-clinic surge in events doesn't silently produce undercounted answers), or is that an acceptable, undocumented limitation for now? Default if unanswered: no special handling; the existing 'What it cannot answer' sentence already covers consent-only/dev-build gaps, so this joins it as one more known limitation, not a built check.",
+      "answer": null
+    },
+    {
+      "n": 4,
+      "blocking": false,
+      "text": "Should the daily sync and every 'Sync now' click be written to the CloudWatch audit stream (/playwork/manage/<env>) the same way Ask's questions and every other Manage read/write already are (rows copied, date range, success/failure)? And since analytics data isn't environment-scoped (one Firebase project, not a per-stage/prod Aurora cluster), can 'Sync now' run with whichever environment happens to be unlocked, or does it need its own lock state? Default if unanswered: yes, audit every sync the same way; 'Sync now' runs under whichever environment is currently unlocked, same as Ask's own per-environment session storage already allows for this source.",
+      "answer": null
+    },
+    {
+      "n": 5,
+      "blocking": false,
+      "text": "Does 'Sync now' (and the daily task) need to run through the host-runner the way every other Manage/Ask action does (so it needs no AWS/GCP credentials in the spec-web Docker container, and gets disabled in the agent bar while the runner is offline), or can the scheduled task run entirely standalone on the host with the button only showing its last result? Default if unanswered: route it through the host-runner like everything else in Manage/Ask, and add it to the 'disabled while offline' list in spec-web-agent-runs.md.",
+      "answer": null
+    }
+  ],
+  "stubIds": [
+    "S-335",
+    "S-336"
+  ],
+  "commits": [
+    {
+      "sha": "6983d81a4c42f4feb702bcffeaad853efff8f5c2",
+      "kind": "spec",
+      "subject": "local analytics source (BigQuery sandbox export)",
+      "at": "2026-12-02T20:06:01.527Z"
+    },
+    {
+      "sha": "65b77fd473814eda11fce6c8c9a3d5459b06ff78",
+      "kind": "registry",
+      "subject": "registry(WI-5): register the tickets",
+      "at": "2026-12-02T20:12:00.621Z"
+    },
+    {
+      "sha": "fc5aa3ffdf58b5af5dd1359c06fc1416d5855030",
+      "kind": "spec",
+      "subject": "spec(WI-5): record what building the analytics source taught",
+      "at": "2026-12-02T20:12:01.121Z"
+    },
+    {
+      "sha": "24e8a119a7c56e6f73f3364e2e4625359c96f836",
+      "kind": "feature",
+      "subject": "feat(WI-5): Ask analytics source on a local SQLite export (S-335)",
+      "at": "2026-12-02T20:12:21.340Z"
+    },
+    {
+      "sha": "33eed6906cf299e9c0bfd84a927fe58179e61b66",
+      "kind": "feature",
+      "subject": "feat(WI-5): Sync now, host-runner sync route and daily task (S-336)",
+      "at": "2026-12-02T20:12:21.446Z"
+    }
+  ],
+  "runs": {
+    "analyze": "run-20261202T085736-1053",
+    "respec": "run-20261202T200239-0c7c",
+    "develop": "run-20261202T200633-9c1d"
+  },
+  "qaReport": "Tests: tools/manage pytest 210 pass (14 new in test_analytics.py), node --test routes.test.mjs + ask-plan.test.mjs 26 pass, npm run verify 703 pass. Build: none (manage tool, no app change). Not verified: real BigQuery sync (needs the Firebase to BigQuery link, config.json and gcloud auth application-default login), the Playwork analytics sync scheduled task on the PC (install-analytics-sync-task.ps1), the page buttons in a browser, and the open facts (sandbox expiry, Spark plan, 1M events cap).",
+  "log": [
+    {
+      "at": "2026-12-02T08:56:33.347Z",
+      "text": "ilia completed 1 document change"
+    },
+    {
+      "at": "2026-12-02T08:57:36.675Z",
+      "text": "Claude started analyzing the spec against these changes"
+    },
+    {
+      "at": "2026-12-02T09:02:36.273Z",
+      "text": "Claude's analysis: 5 file(s) affected, 0 documentation-only, 5 question(s) (0 blocking)"
+    },
+    {
+      "at": "2026-12-02T20:02:39.546Z",
+      "text": "ilia started the spec rewrite"
+    },
+    {
+      "at": "2026-12-02T20:05:26.205Z",
+      "text": "resolved the pasted 'Open (to verify, ask as questions)' aside into a plain Open line with believed values (Q1/Q2 defaults)"
+    },
+    {
+      "at": "2026-12-02T20:05:26.303Z",
+      "text": "fixed a conflict: source (3) said show-before-run, but the WI-4 rework (line 136) already removed confirm-before-run for sources (1)/(2) -- aligned analytics to the same not-confirmed/shown-after convention"
+    },
+    {
+      "at": "2026-12-02T20:05:26.399Z",
+      "text": "added {source: analytics, sql} to the Engine bullet's plan-type list (backend-and-feedback.md)"
+    },
+    {
+      "at": "2026-12-02T20:05:26.501Z",
+      "text": "added the sync audit line (Q4 default) to the existing Ask Audit bullet, same file"
+    },
+    {
+      "at": "2026-12-02T20:05:26.600Z",
+      "text": "added analytics source test coverage to the Ask Tests bullet, same file"
+    },
+    {
+      "at": "2026-12-02T20:05:26.705Z",
+      "text": "added the sibling analytics-sync scheduled task entry to spec-web-agent-runs.md, Running host-runner without a terminal"
+    },
+    {
+      "at": "2026-12-02T20:05:26.806Z",
+      "text": "added Sync now and the analytics plan type to the disabled-while-offline list in spec-web-agent-runs.md, Runner health in the agent bar (Q5 default)"
+    },
+    {
+      "at": "2026-12-02T20:06:01.528Z",
+      "text": "commit 6983d81 (spec): local analytics source (BigQuery sandbox export)"
+    },
+    {
+      "at": "2026-12-02T20:06:01.621Z",
+      "text": "The spec rewrite is finished and waiting for review"
+    },
+    {
+      "at": "2026-12-02T20:06:28.126Z",
+      "text": "ilia confirmed the rewritten spec"
+    },
+    {
+      "at": "2026-12-02T20:06:33.136Z",
+      "text": "ilia started the work"
+    },
+    {
+      "at": "2026-12-02T20:11:50.680Z",
+      "text": "stubs: S-335, S-336"
+    },
+    {
+      "at": "2026-12-02T20:12:00.622Z",
+      "text": "commit 65b77fd (registry): registry(WI-5): register the tickets"
+    },
+    {
+      "at": "2026-12-02T20:12:01.122Z",
+      "text": "commit fc5aa3f (spec): spec(WI-5): record what building the analytics source taught"
+    },
+    {
+      "at": "2026-12-02T20:12:21.341Z",
+      "text": "commit 24e8a11 (feature): feat(WI-5): Ask analytics source on a local SQLite export (S-335)"
+    },
+    {
+      "at": "2026-12-02T20:12:21.447Z",
+      "text": "commit 33eed69 (feature): feat(WI-5): Sync now, host-runner sync route and daily task (S-336)"
+    },
+    {
+      "at": "2026-12-02T20:14:08.028Z",
+      "text": "The work is finished, waiting for QA"
+    }
+  ],
+  "sentBack": null,
+  "lastError": null,
+  "runSummary": "- **WI-5 respec** — Rewrote Ask's third source (`docs/spec/backend-and-feedback.md`) from \"Firebase analytics: not available\" to the full local-export design: BigQuery sandbox link, `tools/manage/analytics_sync.py`, SQLite file, daily + Sync-now via the host-r\n- **Conflict found and fixed** — the pasted text still said SQL is shown *before* running, but the WI-4 rework already changed sources (1)/(2) to shown-after; aligned analytics to match.\n- **Sibling sweep** — added `{source: \"analytics\", sql}` to the Engine plan-type list, a sync line to the Ask Audit bullet, analytics test coverage to the Ask Tests bullet, a sibling scheduled-task entry in `spec-web-agent-runs.md`, and Sync now / the analytic\n- **Not touched** — SPEC_STUBS.md had an unrelated pending change (S-324 marked done by someone else); left unstaged.\n- **Committed** — one `spec(WI-5): ...` commit (`6983d81`), recorded via `work.mjs commit`, then `work.mjs spec-ready WI-5` — the work item now waits for the person to review the rewritten spec text.\n- **Next** — nothing built yet; no ticket exists. Once the owner confirms the spec, a `develop` run plans stubs and builds it.",
+  "rewriteStartedAt": "2026-12-02T20:02:39.545Z",
+  "rewrittenBy": "ilia",
+  "specReviewAt": "2026-12-02T20:06:01.620Z",
+  "specApprovedAt": "2026-12-02T20:06:28.125Z",
+  "specApprovedBy": "ilia",
+  "specFeedback": null,
+  "workStartedAt": "2026-12-02T20:06:33.136Z",
+  "workedBy": "ilia",
+  "integratedAt": "2026-12-02T20:14:08.026Z"
+}
