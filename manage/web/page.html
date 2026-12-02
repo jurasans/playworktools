@@ -118,6 +118,7 @@ body.ask-half .side.r{display:none}
 <aside id="askPanel" hidden>
   <div class="askhead">
     <button id="askDrawerBtn" class="ghost" title="Chats">☰ Chats</button><b>Ask</b>
+    <span id="askData" class="dim" style="font-size:.8rem"></span><button id="askSync" class="ghost" title="Copy the newest Firebase analytics export to this PC">Sync now</button>
     <span id="askSizeBtns"></span>
   </div>
   <div class="askbody">
@@ -572,6 +573,26 @@ function renderMarkdown(src) {
 }
 
 // ---- data ----
+async function loadAnalytics() {
+  const r = await askApi('ask_analytics')
+  ASK.data = r.ok ? r : null
+  drawData()
+}
+async function syncNow() {
+  if (ASK.syncing || ASK.offline) return
+  ASK.syncing = true; setMsg(''); drawData()
+  const r = await askApi('ask_sync')
+  ASK.syncing = false
+  setMsg(r.ok ? '' : r.error || 'The sync failed.')
+  if (r.ok) ASK.data = r.status
+  drawData()
+}
+function drawData() {
+  const d = ASK.data
+  $('askData').textContent = ASK.syncing ? 'syncing analytics…' : !d ? '' : d.set_up ? `Analytics data up to ${d.data_up_to || 'unknown'}` : 'Analytics: not set up yet'
+  $('askSync').disabled = !!ASK.syncing || !!ASK.offline
+  $('askSync').title = ASK.offline || 'Copy the newest Firebase analytics export to this PC'
+}
 const askApi = (op, extra) => api('/api/manage/run', { env: ASK.env, op, ...extra })
 async function checkRunner() {
   // spec-web reports the host-runner only when it runs in Docker; a missing endpoint means nothing to check.
@@ -661,8 +682,14 @@ function drawDrawer() {
 }
 function drawTurn(t) {
   const box = el('div', { className: 'askturn' }, el('p', { className: 'askq' }, t.question))
-  if (t.summary) box.append(el('p', {}, el('b', {}, t.summary)))
-  if (t.answer_md) box.append(el('p', { className: 'dim' }, `Fetched ${t.fetched_at}`), renderMarkdown(t.answer_md))
+  if (t.answer_text) {
+    box.append(renderMarkdown(t.answer_text))
+    if (t.answer_md) box.append(el('details', { className: 'askdetails' }, el('summary', {}, `Result table (${t.row_count} row${t.row_count === 1 ? '' : 's'})`),
+      el('p', { className: 'dim' }, `Fetched ${t.fetched_at}`), renderMarkdown(t.answer_md)))
+  } else {
+    if (t.summary) box.append(el('p', {}, el('b', {}, t.summary)))
+    if (t.answer_md) box.append(el('p', { className: 'dim' }, `Fetched ${t.fetched_at}`), renderMarkdown(t.answer_md))
+  }
   box.append(el('details', { className: 'askdetails' }, el('summary', {}, 'How this was answered'), renderMarkdown(t.details_md || '')))
   const off = ASK.busy || !!ASK.offline
   const btns = el('div', { className: 'askbtns' })
@@ -678,7 +705,7 @@ function drawChat() {
     box.append(el('div', { className: 'row' }, el('b', {}, ASK.session.title), el('span', { style: 'flex:1' }),
       el('button', { className: 'ghost', on: { click: exportSession } }, 'Export as Markdown')))
     for (const t of ASK.session.turns) box.append(drawTurn(t))
-  } else box.append(el('p', { className: 'dim' }, 'Ask about balls, licences, customers or users per ball, or about register traffic and errors. Read-only: nothing is changed and no rows are sent to Claude.'))
+  } else box.append(el('p', { className: 'dim' }, 'Ask about balls, licences, customers or users per ball, about register traffic and errors, or about app usage from the local analytics copy (consenting users only). Read-only: nothing is changed. To word the answer, Claude gets the asked columns of the result, at most 50 rows, with user_id and device_id masked; the rest stays on this PC.'))
   if (ASK.busy) box.append(loading('working…'))
   box.scrollTop = box.scrollHeight
 }
@@ -688,7 +715,7 @@ function drawAll() {
   $('askGo').title = ASK.offline
   if (ASK.offline) setMsg(ASK.offline)
   $('askDrawer').hidden = !ASK.drawer && !(askSize() === 'full' && !narrow())
-  drawChat(); drawDrawer(); drawSizeButtons()
+  drawChat(); drawDrawer(); drawSizeButtons(); drawData()
 }
 function setSize(v) { saveSize(v); layout() }
 function drawSizeButtons() {
@@ -711,15 +738,16 @@ function layout() {
 window.askSync = () => {
   const open = askOpen()
   if (!open || ASK.env !== S.env) {
-    Object.assign(ASK, { env: open ? S.env : null, sessions: [], session: null, busy: false, drawer: false, search: '', archived: false })
+    Object.assign(ASK, { env: open ? S.env : null, sessions: [], session: null, busy: false, data: null, syncing: false, drawer: false, search: '', archived: false })
     $('askQ').value = ''; setMsg('')
-    if (open) loadSessions()
+    if (open) { loadSessions(); loadAnalytics() }
   }
   layout()
 }
 $('askTab').addEventListener('click', () => setSize(narrow() ? 'full' : 'half'))
 $('askDrawerBtn').addEventListener('click', () => { ASK.drawer = !ASK.drawer; drawAll() })
 $('askGo').addEventListener('click', sendQuestion)
+$('askSync').addEventListener('click', syncNow)
 $('askQ').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion() } })
 window.matchMedia('(max-width:700px)').addEventListener('change', layout)
 setInterval(() => { if (askOpen() && askSize() !== 'min') checkRunner().then(drawAll) }, 30000)

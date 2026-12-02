@@ -17,7 +17,7 @@ const READ_OPS = new Set(['search_sensors', 'list_licenses', 'search_customers',
 const FIELDS = ['query', 'field', 'limit', 'offset', 'sort', 'dir', 'hours', 'level']
 // Ask (WI-4): session ops pass straight through with only these fields; asking and re-running are rate limited below.
 const ASK_FIELDS = ['session', 'turn', 'title', 'search', 'archived']
-const ASK_OPS = new Set(['ask_sessions', 'ask_open', 'ask_export', 'ask_rename', 'ask_archive', 'ask_restore', 'ask_delete', 'ask_rerun', 'ask_question'])
+const ASK_OPS = new Set(['ask_sessions', 'ask_open', 'ask_export', 'ask_rename', 'ask_archive', 'ask_restore', 'ask_delete', 'ask_rerun', 'ask_question', 'ask_analytics', 'ask_sync'])
 const ASK_LIMIT = 20
 const ASK_WINDOW_MS = 15 * 60 * 1000
 
@@ -81,7 +81,18 @@ export function createManage({ password = process.env.MANAGE_PASSWORD, run = def
     const turn = planned.session?.turns?.find((t) => t.id === planned.turn)
     if (!turn || turn.status !== 'planned') return planned
     const done = await run({ op: 'ask_run', env: u.env, actor, session: planned.session.id, turn: planned.turn })
-    return done.ok ? done : { ...done, session: planned.session } // the page reopens the chat to show the stored failure
+    return done.ok ? wordAnswer(u, actor, done) : { ...done, session: planned.session } // the page reopens the chat to show the stored failure
+  }
+
+  // Claude words the answer from the asked columns, at most 50 rows, user_id/device_id masked (the worker builds that payload);
+  // if it cannot answer, the worker's own sentence stays.
+  async function wordAnswer(u, actor, done) {
+    const at = { env: u.env, actor, session: done.session.id, turn: done.turn }
+    const got = await run({ op: 'ask_payload', ...at })
+    if (!got.ok || !got.payload) return done
+    const said = await plan({ mode: 'answer', ...got.payload })
+    const stored = await run({ op: 'ask_answer', ...at, text: said.text || '' })
+    return stored.ok ? stored : done
   }
 
   async function ask(key, actor, u, body) {
@@ -94,13 +105,16 @@ export function createManage({ password = process.env.MANAGE_PASSWORD, run = def
       return guarded(key, true, async () => {
         const ctx = await run({ op: 'ask_context', env: u.env, actor, session: body.session })
         if (!ctx.ok) return ctx
-        const planned = await plan({ schema: ctx.schema, meanings: ctx.meanings, history: ctx.history, question })
+        const planned = await plan({ schema: ctx.schema, meanings: ctx.meanings, analyticsSchema: ctx.analytics_schema, analyticsMeanings: ctx.analytics_meanings, history: ctx.history, question })
         if (planned.error) return { ok: false, kind: 'planner', error: planned.error }
         const plannedTurn = await run({ op: 'ask_plan', env: u.env, actor, session: body.session, question, plan: planned.plan })
         return runPlanned(u, actor, plannedTurn)
       })
     }
-    if (op === 'ask_rerun') return guarded(key, true, () => run(request))
+    if (op === 'ask_analytics') return [200, await run({ op: 'analytics_status', env: u.env, actor })]
+    // Analytics is one Firebase project, so a sync runs under whichever environment is unlocked (it is audited there).
+    if (op === 'ask_sync') return guarded(key, false, () => run({ op: 'analytics_sync', env: u.env, actor }))
+    if (op === 'ask_rerun') return guarded(key, true, async () => { const r = await run(request); return r.ok ? wordAnswer(u, actor, r) : r })
     return [200, await run(request)]
   }
 
@@ -196,8 +210,9 @@ async function defaultRunner(request) {
   const token = process.env.HOST_RUNNER_TOKEN
   if (!token) return { ok: false, kind: 'failed', error: 'HOST_RUNNER_TOKEN is not set for spec-web' }
   const base = process.env.HOST_RUNNER_URL || 'http://host.docker.internal:8899'
+  const path = request.op === 'analytics_sync' ? '/manage/analytics-sync' : '/manage/run'
   try {
-    const r = await fetch(`${base}/manage/run`, { method: 'POST', headers: { 'x-runner-token': token, 'content-type': 'application/json' }, body: JSON.stringify(request), signal: AbortSignal.timeout(130_000) })
+    const r = await fetch(`${base}${path}`, { method: 'POST', headers: { 'x-runner-token': token, 'content-type': 'application/json' }, body: JSON.stringify(request), signal: AbortSignal.timeout(130_000) })
     return await r.json()
   } catch {
     return { ok: false, kind: 'runner_down', error: 'The host-runner is not running on your PC. Start it: npm run spec:host-runner' }

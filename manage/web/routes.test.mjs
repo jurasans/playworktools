@@ -149,7 +149,7 @@ test('a question is planned from the schema and history, then stored, with only 
   await unlock(handle)
   const r = await ask(handle, { op: 'ask_question', question: ' which balls? ', session: 's', sql: 'DROP', env2: 'prod' })
   assert.equal(r.status, 200)
-  assert.deepEqual(seen.filter((x) => x.op !== 'warm').map((x) => x.op), ['ask_context', 'ask_plan', 'ask_run'])
+  assert.deepEqual(seen.filter((x) => x.op !== 'warm').map((x) => x.op), ['ask_context', 'ask_plan', 'ask_run', 'ask_payload'])
   assert.equal(plans[0].question, 'which balls?')
   const stored = seen.find((x) => x.op === 'ask_plan')
   assert.deepEqual(stored, { op: 'ask_plan', env: 'stage', actor: 'admin', session: 's', question: 'which balls?', plan: { source: 'db', sql: 'SELECT 1' } })
@@ -165,6 +165,26 @@ test('a planned question runs at once, with no confirmation; a refused one does 
   await ask(ok.handle, { op: 'ask_question', question: 'q' })
   assert.deepEqual(ok.seen.find((x) => x.op === 'ask_run'), { op: 'ask_run', env: 'stage', actor: 'admin', session: 'x', turn: 't1' })
   assert.equal((await ask(ok.handle, { op: 'ask_run', session: 'x', turn: 't1' })).status, 400)
+})
+
+test('the result goes to Claude only as the worker built it, and the answer is stored with its row count', async () => {
+  const sent = []
+  const { handle, seen } = askFixture({
+    run: async (r) => {
+      if (r.op === 'ask_context') return { ok: true, schema: {}, meanings: {}, history: [] }
+      if (r.op === 'ask_plan') return { ok: true, turn: 't1', session: { id: 'x', turns: [{ id: 't1', status: 'planned' }] } }
+      if (r.op === 'ask_payload') return { ok: true, payload: { question: 'q', columns: ['id'], rows: [['AA']], row_count: 1 } }
+      seen2.push(r)
+      return { ok: true, session: { id: 'x' }, turn: 't1' }
+    },
+    plan: async (a) => { sent.push(a); return a.mode === 'answer' ? { text: '1 ball: AA' } : { plan: { source: 'db', sql: 'SELECT 1' } } },
+  })
+  const seen2 = []
+  await unlock(handle)
+  await ask(handle, { op: 'ask_question', question: 'q' })
+  assert.deepEqual(sent.at(-1), { mode: 'answer', question: 'q', columns: ['id'], rows: [['AA']], row_count: 1 })
+  assert.deepEqual(seen2.at(-1), { op: 'ask_answer', env: 'stage', actor: 'admin', session: 'x', turn: 't1', text: '1 ball: AA' })
+  assert.ok(seen)
 })
 
 test('a planner failure says so and stores nothing', async () => {
@@ -211,4 +231,48 @@ test('empty or oversized questions and unknown ask operations are refused', asyn
   assert.equal((await ask(handle, { op: 'ask_question', question: '  ' })).status, 400)
   assert.equal((await ask(handle, { op: 'ask_question', question: 'x'.repeat(1001) })).status, 400)
   assert.equal((await ask(handle, { op: 'ask_sql', sql: 'DROP' })).status, 400)
+})
+
+// Analytics source (WI-5)
+test('the local analytics schema reaches the planner, and a plan of that source is stored like any other', async () => {
+  const asked = []
+  const { handle, seen } = askFixture({
+    run: async (r) => {
+      seen.push(r)
+      if (r.op === 'ask_context') return { ok: true, schema: {}, meanings: {}, history: [], analytics_schema: { events: [['event_name', 'TEXT']] }, analytics_meanings: { 'events.event_name': 'the event' } }
+      if (r.op === 'ask_plan') return { ok: true, turn: 't1', session: { id: 'x', turns: [{ id: 't1', status: 'planned' }] } }
+      return { ok: true, session: { id: 'x' } }
+    },
+    plan: async (a) => { asked.push(a); return { plan: { source: 'analytics', sql: 'SELECT 1' } } },
+  })
+  await unlock(handle)
+  await ask(handle, { op: 'ask_question', question: 'opens?' })
+  assert.deepEqual(asked[0].analyticsSchema, { events: [['event_name', 'TEXT']] })
+  assert.deepEqual(seen.find((x) => x.op === 'ask_plan').plan, { source: 'analytics', sql: 'SELECT 1' })
+})
+
+test('Sync now needs the unlock, runs the worker op under the unlocked environment and is not counted as a question', async () => {
+  const { handle, seen } = askFixture()
+  assert.equal((await ask(handle, { op: 'ask_sync' })).status, 423)
+  await unlock(handle)
+  const r = await ask(handle, { op: 'ask_sync' })
+  assert.equal(r.status, 200)
+  assert.deepEqual(seen.at(-1), { op: 'analytics_sync', env: 'stage', actor: 'admin' })
+  for (let i = 0; i < 21; i++) assert.equal((await ask(handle, { op: 'ask_sync' })).status, 200)
+  assert.deepEqual((await ask(handle, { op: 'ask_analytics' })).body, { ok: true, session: { id: 'x' } })
+  assert.deepEqual(seen.at(-1), { op: 'analytics_status', env: 'stage', actor: 'admin' })
+})
+
+test('a sync is refused while the host-runner is offline (Docker, no runner)', async () => {
+  const before = { d: process.env.SPEC_WEB_IN_DOCKER, t: process.env.HOST_RUNNER_TOKEN, u: process.env.HOST_RUNNER_URL }
+  Object.assign(process.env, { SPEC_WEB_IN_DOCKER: '1', HOST_RUNNER_TOKEN: 'x'.repeat(30), HOST_RUNNER_URL: 'http://127.0.0.1:9' })
+  try {
+    const handle = createManage({ password: 'pw', release: async () => {} })
+    await unlock(handle)
+    const r = await ask(handle, { op: 'ask_sync' })
+    assert.equal(r.body.ok, false)
+    assert.equal(r.body.kind, 'runner_down')
+  } finally {
+    for (const [k, v] of [['SPEC_WEB_IN_DOCKER', before.d], ['HOST_RUNNER_TOKEN', before.t], ['HOST_RUNNER_URL', before.u]]) v === undefined ? delete process.env[k] : (process.env[k] = v)
+  }
 })

@@ -120,6 +120,21 @@ const server = createServer((req, res) => {
     return
   }
 
+  // Analytics sync (WI-5): BigQuery export to the local SQLite file. The daily task and spec-web's Sync now both come here.
+  if (req.url === '/manage/analytics-sync' && req.method === 'POST') {
+    if (!process.env.HOST_RUNNER_TOKEN || process.env.HOST_RUNNER_TOKEN.length < 24) return json(403, { error: 'set a HOST_RUNNER_TOKEN of 24+ characters to use /manage/analytics-sync' })
+    if (!tokenOk(req.headers['x-runner-token'])) return json(401, { error: 'bad or missing token' })
+    let body = ''
+    req.on('data', (d) => { body += d; if (body.length > 4096) req.destroy() })
+    req.on('end', async () => {
+      let args
+      try { args = JSON.parse(body || '{}') } catch { return json(400, { error: 'bad json' }) }
+      const env = args.env === 'stage' ? 'stage' : 'prod'
+      json(200, await runManage({ op: 'analytics_sync', env, actor: String(args.actor || 'daily task').slice(0, 60) }))
+    })
+    return
+  }
+
   // Ask (WI-4): one-shot Claude plan from the schema and earlier plans only; no run window, answers in seconds. Never rows.
   if (req.url === '/manage/plan' && req.method === 'POST') {
     if (!process.env.HOST_RUNNER_TOKEN || process.env.HOST_RUNNER_TOKEN.length < 24) return json(403, { error: 'set a HOST_RUNNER_TOKEN of 24+ characters to use /manage/plan' })
