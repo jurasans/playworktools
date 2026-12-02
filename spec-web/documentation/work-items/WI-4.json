@@ -1,0 +1,375 @@
+{
+  "id": "WI-4",
+  "domain": "backend",
+  "status": "in-qa",
+  "title": "Manage tool: Ask side panel (natural-language read-only questions, chat sessions)",
+  "createdBy": "ilia",
+  "createdAt": "2026-12-02T08:17:26.213Z",
+  "changes": [
+    {
+      "doc": "spec/backend-and-feedback",
+      "title": "backend-and-feedback.md",
+      "by": [
+        "ilia"
+      ],
+      "hunks": [
+        {
+          "aStart": 128,
+          "bStart": 128,
+          "lines": [
+            {
+              "t": " ",
+              "s": "- **Testing:** `tools/manage/tests` (pytest with a fake connection, `node --test` for the routes) and `tests/stage_integration.py`, which runs against stage only. Stage mirrors prod’s three licenses (`MyPlayBall` 1, `PlayBallBasic` 2, `PlayBallPremium` 3) so the same ids are used in both. The stage database has no `customers` table of its own, so a test one (`id`, `invoice_no`, `created_at`) was created there; prod’s columns are read from the database at run time, so only `id` and `invoice_no` are assumed. The role also needs `INSERT (id, license_id, customer_id)` on `sensors` for new balls (granted by `setup_role`). Prod has no role yet: run `setup_role prod` when wanted."
+            },
+            {
+              "t": " ",
+              "s": "- **Host-runner startup:** `tools/spec/install-host-runner-task.ps1` registers a hidden scheduled task (“Playwork host-runner”, at logon, restarts on failure, no window; `-Remove` undoes it). It reads `HOST_RUNNER_TOKEN` (24+ characters) and `MANAGE_PASSWORD` from the gitignored `tools/spec-web/.env`, which docker compose also reads. A true Windows service was rejected because it would not run as the user (AWS credentials, python venv)."
+            },
+            {
+              "t": "+",
+              "s": "- **Host-runner watchdog (WI-4, not built yet):** the task also has a **repeating trigger every 5 minutes** (besides at-logon), so a runner that was closed, crashed or ended with a Ctrl+C exit code (it happened on 2026-11-26: the task's restart-on-failure did not relaunch it) is started again within 5 minutes. A second instance is never started (`MultipleInstances IgnoreNew`), so a running runner is untouched. `install-host-runner-task.ps1` stays idempotent (`-Force` re-registers), and re-running it on the PC is how the new trigger is installed."
+            },
+            {
+              "t": "+",
+              "s": "- **Host-runner health in spec-web (WI-4, not built yet):** spec-web cannot start a process on the PC (the container is deliberately unable to), so it shows whether the runner is up and says how to start it. The server asks `GET <HOST_RUNNER_URL>/health` every 30 seconds (3 second timeout) and keeps `{online, lastOkAt, lastCheckAt}`, served admin-only at `/api/runner/status`; two failed checks in a row mean offline, one success means online. The agent bar shows a small indicator (green *Runner online*, red *Runner offline*, grey *checking*); offline it also shows how to start it (`Start-ScheduledTask 'Playwork host-runner'`, or `npm run spec:host-runner`) and since when. While offline, the buttons that need the runner (Analyze, Rewrite the spec, Start working, START WORKING, tests, builds, image/audio generation, Manage and the Ask panel) are disabled with that reason instead of failing with a 502 at click time; the server still refuses with the same message if one is called anyway. When spec-web runs without Docker (it starts workers itself) there is no runner to check and the indicator is not shown. No push notification for an outage (possible later through the Web Push cards). No analytics (internal tool). Tests: a unit test of the status poller with a fake `fetch` (online, one failure, two failures, recovery) and a page check that the buttons are disabled when offline."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "#### Ask: natural-language read-only questions (not built yet, decided 2026-12-02)"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- **What:** an **Ask** side panel in the manage page (minimized, half or full, see Chat sessions below), under the same per-environment unlock (PREPROD or prod). A text box takes a question in plain language (\"which balls on a Basic licence have more than 40 users?\", \"5xx on the register route yesterday\"); the page shows what was run and the answer as a table. It lives in the manage tool, not in spec-web's own code, so spec-web keeps no AWS credentials and the unlock, audit and red/green theming apply unchanged."
+            },
+            {
+              "t": "+",
+              "s": "- **Sources (closed set).** (1) The licensing database: `licenses`, `sensors`, `customers`, `sensor_devices` (generated `SELECT`). (2) CloudWatch: only the figures `pwmanage/metrics.py` already collects (API Gateway, Lambda, register log lines per ball), chosen by parameters (`hours`, `level`), never a free-form Logs Insights query (cost and scan size). (3) **Firebase analytics: blocked.** Events sit in Firebase with no queryable export; the box answers \"not available\" for them until the Firebase to BigQuery link exists (an open decision for the owner: whether to set up that export, which adds a Google Cloud dataset and storage cost; the work item analysis should ask it as a blocking question). "
+            },
+            {
+              "t": "+",
+              "s": "- **Engine: the Claude CLI on the host, no API key.** The host-runner gets one more endpoint (same token model as `/prompt/rewrite`, same one-shot `claude -p`, no run window and not the single-slot run layer of `spec-web-agent-runs.md`, because a question must answer in seconds). Claude receives the question and the **schema only** (table and column names read from the database, plus the few column meanings written in this spec) and replies with one JSON object, `{source: \"db\", sql}` or `{source: \"metrics\", hours, level}` or `{source: \"unsupported\", why}`. Result rows are **never** sent back to Claude: the answer is the table itself. So clinic and customer data stays on the PC."
+            },
+            {
+              "t": "+",
+              "s": "- **Read-only is enforced three times, none of them trusting Claude:** (a) every Ask statement runs inside a `READ ONLY` transaction on the **existing `playwork_manage` role** (no new role: one less thing to create and grant on prod). The role can write (see *Database role*), so this layer matters: the database itself refuses a write in such a transaction. **Verified on stage (2026-12-02):** DSQL refuses a write in such a transaction (`25006 cannot execute UPDATE in a read-only transaction`), even an update matching no row. It must be opened with `START TRANSACTION READ ONLY` (or `BEGIN READ ONLY`); `SET TRANSACTION READ ONLY` is not supported by DSQL (`0A000`). The transaction is always rolled back after the query. So no second role is needed. (b) A statement check before running: exactly one statement, begins with `SELECT` or `WITH`, no `;` inside, none of `INSERT UPDATE DELETE DROP ALTER CREATE GRANT TRUNCATE COPY CALL SET` as words, `LIMIT` forced to at most `MAX_ROWS` (200). (c) The generated SQL is **shown before it runs** with a Run button, so a person always sees the statement; a statement that fails the check is refused with the reason."
+            },
+            {
+              "t": "+",
+              "s": "- **Audit:** every question is logged to `/playwork/manage/<env>` with the question text, the generated statement or metrics parameters, the row count and the actor (reads stay best-effort, as today)."
+            },
+            {
+              "t": "+",
+              "s": "- **Chat sessions, stored on this PC.** Questions are grouped into sessions like a chat: each is a thread of turns (question, the plan Claude gave, the statement or parameters that ran, the answer table, time), kept as one JSON file per session in a gitignored folder on the host (`tools/manage/state/ask/<env>/<session id>.json`), written by the Python worker, never sent anywhere. Ask is a **side panel** of the manage page, not a subtab (this replaces the subtab beside Metrics above; Metrics and the search tabs stay as they are and remain usable beside it). It has three sizes, chosen with a control in its header and remembered per browser (`localStorage`, wrapped in try/catch): **minimized** (a slim edge tab with the Ask label that reopens it; the page behaves as if the panel did not exist), **half** (the panel takes the right half of the page, the manage page keeps the left half) and **full** (the panel covers the whole tab area, with a button back to half). On narrow screens only minimized and full exist (half would be unusable), and full is a sheet over the page. Minimizing never loses the open chat or a question in progress; locking the environment closes the panel's content but keeps its size. The panel has the session list on the left of its own area (a drawer in half and on narrow screens): **New chat**, **browse** (title, first question, turn count, last activity, search by text), **open** to read the old turns and continue the thread, **archive** (hidden from the default list, shown under an *Archived* filter, restorable) and **delete** (permanent, asks first, removes the file)."
+            },
+            {
+              "t": "+",
+              "s": "  - **A follow-up has context.** Claude gets the earlier questions and the plans they produced (statements and parameters), so \"and only the ones on prod?\" works, but still never the stored rows. The title is the first question, cut to 60 characters; it can be renamed."
+            },
+            {
+              "t": "+",
+              "s": "  - **Per environment.** A session belongs to the environment it was asked on and is listed only while that environment is unlocked: stored prod answers are real customer data, so reading them needs the prod unlock too (same 15 idle minutes). Switching environment shows that environment's sessions."
+            },
+            {
+              "t": "+",
+              "s": "  - **Stored rows are as the query returned them** (at most 200 per turn) and are labelled with the time they were fetched; an old answer is never silently refreshed, a **Run again** button on a turn re-runs its stored statement through the same checks and adds a new turn."
+            },
+            {
+              "t": "+",
+              "s": "  - **Limits:** 200 sessions per environment and 50 turns per session; at the cap the oldest archived session is removed first, else the new question is refused with the reason. Delete and archive are logged to the audit stream (session id only, never the content)."
+            },
+            {
+              "t": "+",
+              "s": "- **Limits:** one question at a time, 20 seconds for Claude, 15 seconds for the statement, 20 questions per unlock per 15 minutes. If the CLI is unreachable the box says so and nothing runs."
+            },
+            {
+              "t": "+",
+              "s": "- **Analytics:** none (internal tool)."
+            },
+            {
+              "t": "+",
+              "s": "- **Tests:** pytest for the statement check (rejections: writes, two statements, comments hiding a second statement, missing `LIMIT`), for the metrics parameter validation and for the plan parser with a fake CLI; route tests for the unlock and the 429; for sessions: create, continue, archive and restore, delete, the caps, a session id that tries to leave the folder (refused), and a prod session that is not listed while prod is locked. No live Claude or AWS call in tests."
+            },
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": " ",
+              "s": "---"
+            }
+          ]
+        }
+      ],
+      "added": 18,
+      "removed": 0
+    }
+  ],
+  "analysis": {
+    "summary": "The edit adds three not-yet-built pieces to the Manage tool section of docs/spec/backend-and-feedback.md: (1) a host-runner watchdog (a second, 5-minute repeating scheduled-task trigger, backstopping restart-on-failure for a closed/crashed/Ctrl+C-exited runner), (2) a host-runner health indicator in spec-web's agent bar plus an admin-only /api/runner/status endpoint that disables the buttons needing the runner while it is offline, and (3) a big new 'Ask' side panel: natural-language, read-only questions over the licensing DB and CloudWatch metrics, planned by the Claude CLI on the host (schema only, never result rows) and enforced read-only three ways, with per-environment chat sessions stored on the host PC. None of the three touch code yet — every clause in the diff is explicitly tagged 'not built yet'. The reach is mostly confined to two spec files (backend-and-feedback.md and spec-web-agent-runs.md, which already documents the host-runner's scheduled task and the agent bar and is now stale/incomplete against the new watchdog) plus a style fix inside the edited section itself; nothing in CLAUDE.md, SPEC.md or the app's own docs/manual is affected (this is all internal tooling).",
+    "impact": [
+      {
+        "file": "docs/spec/spec-web-agent-runs.md",
+        "sections": "Running host-runner without a terminal",
+        "why": "this is the existing, authoritative description of the scheduled task (trigger, restart behaviour); it currently says 'restarts up to 3 times', which already does not match the shipped install-host-runner-task.ps1 (RestartCount 999, RestartInterval 1 min) even before this work item, and it says nothing about the new 5-minute repeating trigger / MultipleInstances IgnoreNew backstop the edit adds. It must end up agreeing with both the real script and the new watchdog text."
+      },
+      {
+        "file": "docs/spec/spec-web-agent-runs.md",
+        "sections": "Status banner and the agent bar / 'One agent bar above every tab'",
+        "why": "this bullet is the complete, canonical list of everything shown in the agent bar (gold Start working button, START WORKING, Work items link, last run result); the new Runner online/offline/checking indicator lives in that same bar and belongs in this list, not only in backend-and-feedback.md's Manage tool section."
+      },
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manage tool (S-19) -> Host-runner startup / Host-runner watchdog / Host-runner health in spec-web",
+        "why": "the pre-existing 'Host-runner startup' bullet and the two new bullets describe the same scheduled task from different angles (startup vs. watchdog vs. health polling); respec's house-shape pass should read them as one coherent story rather than three separately-written facts, and should not duplicate the restart-count/trigger facts that spec-web-agent-runs.md also states."
+      },
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manage tool (S-19) -> the new '#### Ask' heading",
+        "why": "every other fact in the Manage tool section (Reads, Writes, Connection reuse, Paging and forms, Audit, Theme, Testing, Host-runner startup) is a flat top-level bullet with a bold lead-in; the pasted Ask text instead opens a new H4 sub-heading with nested sub-bullets (A follow-up has context / Per environment / Stored rows / Limits). Decide in respec whether Ask keeps its own sub-heading (it is a large, self-contained feature, so that may be the right call) or is flattened to match the section's existing style; either way it should look native next to its neighbours."
+      }
+    ],
+    "conflicts": [
+      "docs/spec/spec-web-agent-runs.md line 50 ('Running host-runner without a terminal') says the scheduled task 'restarts up to 3 times'; the actual tools/spec/install-host-runner-task.ps1 sets RestartCount 999 / RestartInterval 1 minute (line 22). This mismatch predates WI-4, but the new watchdog text (also about this exact task) must not be added on top of a stale restart-count claim.",
+      "The Ask text's own parenthetical ('this replaces the subtab beside Metrics above; Metrics and the search tabs stay as they are and remain usable beside it') does not match anything currently in the spec: the Manage tool's actual tabs are Balls, Customers and Metrics (tools/manage/web/page.html line 163) and no fourth subtab beside Metrics has ever been specced here. It reads like a reference to a design option discussed outside the document."
+    ],
+    "codeGaps": [
+      "No /api/runner/status route and no poll-of-/health logic exist in tools/spec-web/server.mjs; host-runner's own GET /health already returns {ok, running} (tools/spec/host-runner.mjs line 40-42), but nothing in spec-web consumes it yet, and the agent bar (tools/spec-web/public/index.html, #agentBar) has no online/offline/checking indicator.",
+      "tools/spec/install-host-runner-task.ps1 registers only one AtLogOn trigger; it needs a second, repeating-every-5-minutes trigger added to the same Register-ScheduledTask call. MultipleInstances IgnoreNew is already set (line 22), so that one clause of the watchdog bullet needs no code change.",
+      "No Ask code exists anywhere: no new op in tools/manage/pwmanage/service.py (ALL_OPS is currently search_sensors/list_licenses/search_customers/customer_schema/preview/apply/info/metrics only), no statement-check or READ ONLY-transaction helper, no new host-runner endpoint for the Claude planning call (the precedent is /prompt/rewrite in tools/spec/host-runner.mjs calling tools/spec-web/images-rewrite.mjs's one-shot `claude -p`), no chat-session file storage under tools/manage/state/ask/<env>/, no panel UI in tools/manage/web/page.html (which today is tabs + a search table + modals, no side-pan",
+      "Confirmed: the Firebase-events-to-BigQuery export does not exist anywhere in this codebase (no mention in docs/spec/telemetry-crash-encryption.md or elsewhere), so the spec's 'not available' fallback for analytics questions is accurate as written today."
+    ],
+    "moves": [
+      {
+        "from": "docs/spec/backend-and-feedback.md, pasted as a new H4 with its own nested list under 'Chat sessions, stored on this PC'",
+        "to": "same file, Manage tool (S-19) section — restyle to the section's flat bulleted-fact style (one bold-lead-in bullet per fact, as Reads/Writes/Theme already do) while keeping the Chat-sessions sub-points readable, per the house-shape step of respec",
+        "what": "the '#### Ask: natural-language read-only questions' block's heading level and nested sub-bullet structure"
+      }
+    ],
+    "nonChanges": [],
+    "at": "2026-12-02T08:29:57.455Z"
+  },
+  "questions": [
+    {
+      "n": 1,
+      "blocking": true,
+      "text": "Per the edit's own note: should the Firebase-analytics-to-BigQuery export be set up (a new Google Cloud dataset, with its own storage cost) so Ask can eventually answer analytics questions, or does Ask stay permanently limited to the DB and CloudWatch sources with 'not available' for analytics? The spec as written already fully specifies Ask's behaviour either way (it answers 'not available' for analytics until/unless this exists), so the answer only decides whether a follow-up work item for the export should be opened now.",
+      "answer": "not available for now . lets keep it as an optional",
+      "answeredBy": "ilia",
+      "answeredAt": "2026-12-02T08:33:31.151Z"
+    },
+    {
+      "n": 2,
+      "blocking": false,
+      "text": "docs/spec/spec-web-agent-runs.md currently says the host-runner scheduled task 'restarts up to 3 times', which already does not match the shipped script's RestartCount 999 even before this change. Should respec simply correct that line to the real values (999 restarts, 1-minute interval) while adding the new 5-minute watchdog trigger, or is there a different restart count/interval you actually want recorded? Default if unanswered: correct it to match the live script and add the new trigger as specced.",
+      "answer": null
+    },
+    {
+      "n": 3,
+      "blocking": false,
+      "text": "The Ask text's aside ('this replaces the subtab beside Metrics above') doesn't match any subtab ever specced beside Metrics. Should respec just drop that parenthetical since there's nothing in the document it refers to, or is there more context (a rejected design) worth keeping in a sentence? Default if unanswered: drop the parenthetical.",
+      "answer": null
+    },
+    {
+      "n": 4,
+      "blocking": false,
+      "text": "The engine's model/effort for the Ask planning call isn't stated. The existing one-shot CLI precedent (tools/spec-web/images-rewrite.mjs, used via the same /prompt/rewrite-style host-runner call) uses claude-sonnet-5-5 at medium effort. Use the same for Ask's planning call? Default if unanswered: yes, same model and effort as the image/audio prompt-rewrite call.",
+      "answer": null
+    }
+  ],
+  "stubIds": [
+    "S-331",
+    "S-332",
+    "S-333",
+    "S-334"
+  ],
+  "commits": [
+    {
+      "sha": "2e4e405",
+      "kind": "spec",
+      "subject": "Manage tool watchdog, runner health indicator and the Ask panel",
+      "at": "2026-12-02T08:50:58.502Z"
+    },
+    {
+      "sha": "7c03a82a8d27e95812eafc9c94d5ca858ab843d5",
+      "kind": "registry",
+      "subject": "registry(WI-4): register the tickets",
+      "at": "2026-12-02T09:05:02.806Z"
+    },
+    {
+      "sha": "0c84ad41e1b8832cbb9fba95b3340022509fe27a",
+      "kind": "feature",
+      "subject": "feat(WI-4): host-runner watchdog trigger every 5 minutes (S-331)",
+      "at": "2026-12-02T09:16:34.107Z"
+    },
+    {
+      "sha": "9555bc681026e0172467a5d219a5814d528f449d",
+      "kind": "feature",
+      "subject": "feat(WI-4): runner health indicator and disabled buttons (S-332)",
+      "at": "2026-12-02T09:16:35.179Z"
+    },
+    {
+      "sha": "2619d22695a9e6c7523a059ae9f989ed0b5b6db6",
+      "kind": "feature",
+      "subject": "feat(WI-4): Ask backend with read-only checks and chat sessions (S-333)",
+      "at": "2026-12-02T09:16:35.876Z"
+    },
+    {
+      "sha": "78809a7816bee31b67b8c10e3542dc2f06bb704c",
+      "kind": "feature",
+      "subject": "feat(WI-4): Ask side panel in the manage page (S-334)",
+      "at": "2026-12-02T09:16:36.283Z"
+    },
+    {
+      "sha": "4cd092b",
+      "kind": "spec",
+      "subject": "spec(WI-4): Ask answers at once with a formatted response and a folded how-it-was-answered panel",
+      "at": "2026-12-02T09:32:17.406Z"
+    },
+    {
+      "sha": "f794fe5",
+      "kind": "fix",
+      "subject": "fix(WI-4): Ask runs read-only questions at once and folds the details under the answer (S-333, S-334)",
+      "at": "2026-12-02T09:32:17.524Z"
+    }
+  ],
+  "runs": {
+    "analyze": "run-20261202T082320-4d86",
+    "respec": "run-20261202T084631-80f6",
+    "develop": "run-20261202T092850-3ce9"
+  },
+  "qaReport": "Rework: Ask now answers at once (no Run button), shows a sentence plus table and a folded 'How this was answered' panel. Tests: tools/manage pytest 193 pass, node --test routes and ask-plan 19 pass, npm run verify 703 pass. Build: not rebuilt (internal manage tool, no app change). Not verified: live browser look of the panel, live Claude planner, AWS/stage DB; restart spec-web container so the manage routes reload. Not done: Claude writing prose from rows (rows still never go to Claude, spec Open line).",
+  "log": [
+    {
+      "at": "2026-12-02T08:17:26.215Z",
+      "text": "ilia completed 1 document change"
+    },
+    {
+      "at": "2026-12-02T08:20:32.661Z",
+      "text": "ilia updated the changes (1 document)"
+    },
+    {
+      "at": "2026-12-02T08:21:42.478Z",
+      "text": "Claude started analyzing the spec against these changes"
+    },
+    {
+      "at": "2026-12-02T08:21:52.334Z",
+      "text": "The analysis run failed."
+    },
+    {
+      "at": "2026-12-02T08:23:20.607Z",
+      "text": "Claude started analyzing the spec against these changes"
+    },
+    {
+      "at": "2026-12-02T08:29:57.456Z",
+      "text": "Claude's analysis: 4 file(s) affected, 0 documentation-only, 4 question(s) (1 blocking)"
+    },
+    {
+      "at": "2026-12-02T08:32:20.466Z",
+      "text": "ilia answered Q1"
+    },
+    {
+      "at": "2026-12-02T08:33:31.151Z",
+      "text": "ilia answered Q1"
+    },
+    {
+      "at": "2026-12-02T08:46:31.585Z",
+      "text": "ilia started the spec rewrite"
+    },
+    {
+      "at": "2026-12-02T08:49:35.217Z",
+      "text": "moved host-runner restart-count facts and the watchdog trigger into spec-web-agent-runs.md (Running host-runner without a terminal), correcting the stale '3 times' claim to the real RestartCount 999 / 1-minute interval"
+    },
+    {
+      "at": "2026-12-02T08:49:35.311Z",
+      "text": "added the Runner online/offline/checking indicator to spec-web-agent-runs.md's canonical agent-bar list (Status banner and the agent bar)"
+    },
+    {
+      "at": "2026-12-02T08:50:58.503Z",
+      "text": "commit 2e4e405 (spec): Manage tool watchdog, runner health indicator and the Ask panel"
+    },
+    {
+      "at": "2026-12-02T08:50:58.600Z",
+      "text": "The spec rewrite is finished and waiting for review"
+    },
+    {
+      "at": "2026-12-02T08:56:01.140Z",
+      "text": "ilia confirmed the rewritten spec"
+    },
+    {
+      "at": "2026-12-02T09:04:00.135Z",
+      "text": "ilia started the work"
+    },
+    {
+      "at": "2026-12-02T09:04:51.574Z",
+      "text": "stubs: S-331, S-332, S-333, S-334"
+    },
+    {
+      "at": "2026-12-02T09:05:02.807Z",
+      "text": "commit 7c03a82 (registry): registry(WI-4): register the tickets"
+    },
+    {
+      "at": "2026-12-02T09:16:34.109Z",
+      "text": "commit 0c84ad4 (feature): feat(WI-4): host-runner watchdog trigger every 5 minutes (S-331)"
+    },
+    {
+      "at": "2026-12-02T09:16:35.180Z",
+      "text": "commit 9555bc6 (feature): feat(WI-4): runner health indicator and disabled buttons (S-332)"
+    },
+    {
+      "at": "2026-12-02T09:16:35.878Z",
+      "text": "commit 2619d22 (feature): feat(WI-4): Ask backend with read-only checks and chat sessions (S-333)"
+    },
+    {
+      "at": "2026-12-02T09:16:36.284Z",
+      "text": "commit 78809a7 (feature): feat(WI-4): Ask side panel in the manage page (S-334)"
+    },
+    {
+      "at": "2026-12-02T09:18:22.293Z",
+      "text": "The work is finished, waiting for QA"
+    },
+    {
+      "at": "2026-12-02T09:28:46.143Z",
+      "text": "ilia sent it back: It asks me what to run as readonly queries and asks me interactively to run it in the chat. i just want a good formatted response instead. readonly is authorized always.it should comment what it ran in a folding out panel on the bottom of the natural langage response. a detail of "
+    },
+    {
+      "at": "2026-12-02T09:28:50.873Z",
+      "text": "ilia started the work (rework)"
+    },
+    {
+      "at": "2026-12-02T09:32:17.407Z",
+      "text": "commit 4cd092b (spec): spec(WI-4): Ask answers at once with a formatted response and a folded how-it-was-answered panel"
+    },
+    {
+      "at": "2026-12-02T09:32:17.526Z",
+      "text": "commit f794fe5 (fix): fix(WI-4): Ask runs read-only questions at once and folds the details under the answer (S-333, S-334)"
+    },
+    {
+      "at": "2026-12-02T09:33:44.228Z",
+      "text": "The work is finished, waiting for QA"
+    }
+  ],
+  "sentBack": {
+    "by": "ilia",
+    "reason": "It asks me what to run as readonly queries and asks me interactively to run it in the chat. i just want a good formatted response instead. readonly is authorized always.it should comment what it ran in a folding out panel on the bottom of the natural langage response. a detail of which tools its ran and how to generate the response.",
+    "at": "2026-12-02T09:28:46.143Z"
+  },
+  "lastError": null,
+  "runSummary": "- WI-4 — handed over to QA (S-331 to S-334 in-qa). The code is in the separate `tools/` git repo, so its four `feat(WI-4)` commits are there. The outer repo got `registry(WI-4)` and `chore(WI-4): hand over to QA`.\n- Built — the 5-minute watchdog trigger in the scheduled-task installer, the runner health pill and disabled buttons in spec-web, the Ask backend, and the Ask side panel in the manage page.\n- Checked — `npm run verify` passed (703 tests), `runner-status` vitest passed (4), and the manage `pytest` (193) and `node --test` (18) passed. The old manage tests needed a stubbed `pg8000` to import, and nothing was installed.\n- Not verified — the trigger on a real Task Scheduler, the runner pill and Ask panel in a browser, the `READ ONLY` transaction against live DSQL, and a real `claude` planning call.\n- Gaps — the spec's page check for disabled buttons was not written. The Manage routes themselves don't refuse while the runner is offline; only the Manage tab is disabled.\n- Needs a person — re-run `install-host-runner-task.ps1` on the PC for the new trigger, and try the pill and the Ask panel in a browser.\n- Left alone — the unrelated `S-324` status edit in `SPEC_STUBS.md` and the uncommitted `docs/spec/backend-and-feedback.md` change were never staged.\n- Answers used — Firebase analytics questions answer \"not available\"; unanswered Q2 to Q4 used their defaults.",
+  "rewriteStartedAt": "2026-12-02T08:46:31.585Z",
+  "rewrittenBy": "ilia",
+  "specReviewAt": "2026-12-02T08:50:58.599Z",
+  "specApprovedAt": "2026-12-02T08:56:01.139Z",
+  "specApprovedBy": "ilia",
+  "specFeedback": null,
+  "workStartedAt": "2026-12-02T09:28:50.873Z",
+  "workedBy": "ilia",
+  "integratedAt": "2026-12-02T09:33:44.226Z"
+}
