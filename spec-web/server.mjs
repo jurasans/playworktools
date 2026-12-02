@@ -59,6 +59,7 @@ import { rewriteNotes } from './images-rewrite.mjs'
 import { listGenQueue, moveGenJob } from './gen-queue.mjs'
 import { composePrompt, splitNotes } from '../../tools/generate/spacechase-prompts.mjs'
 import { createManage } from '../manage/web/routes.mjs'
+import { createRunnerStatus, RUNNER_OFFLINE_MESSAGE } from './runner-status.mjs'
 import { listImages, resolveImageId, readImageState, updateImageState, setDecision, setMulti, setComplete, assetMeta, notesFor, writeSelectionManifest, readImageQueue, updateImageQueue, newImageJobId, IMG_MIME } from './images-lib.mjs'
 import {
   readTemplate as readFeedbackTemplate, writeTemplate as writeFeedbackTemplate,
@@ -167,6 +168,11 @@ const IN_DOCKER = process.env.SPEC_WEB_IN_DOCKER === '1'
 const manage = createManage()
 const HOST_RUNNER_URL = process.env.HOST_RUNNER_URL || 'http://host.docker.internal:8899'
 const HOST_RUNNER_TOKEN = process.env.HOST_RUNNER_TOKEN || 'YANI_TOMER_ILIA_RUNNER'
+// Only Docker has a separate runner to watch; elsewhere the workers are local children.
+const runnerStatus = createRunnerStatus({ url: HOST_RUNNER_URL })
+if (IN_DOCKER) runnerStatus.start()
+// Refuse at once while the poller says offline, instead of a slow connect error per click.
+const runnerDown = () => IN_DOCKER && runnerStatus.isOffline()
 // A `running:true` lock older than this is treated as abandoned.
 const TEST_RUN_STALE_MS = 30 * 60 * 1000
 // Screenshot browser: the device-matrix e2e suite's own output directory.
@@ -1256,6 +1262,7 @@ async function watchSnapshot(domain) {
 async function launchRun(kind, params) {
   const current = activeRun()
   if (current) return { status: 409, body: { error: 'a run is already in progress', run: current } }
+  if (runnerDown()) return { status: 503, body: { error: RUNNER_OFFLINE_MESSAGE } }
   const run = createRun(kind, params)
   if (IN_DOCKER) {
     // The container has no claude; the host-runner on the PC spawns the worker. Same repo, so state is shared.
@@ -1971,6 +1978,7 @@ const server = createServer(async (req, res) => {
     // Starts the queue runner on the host (the host-runner when this server is in Docker, else a local child) for queued jobs.
     if ((path === '/api/images/run' || path === '/api/audio/run' || path === '/api/gen-queue/run') && req.method === 'POST') {
       if (!(await listGenQueue()).queued.length) return json(res, 200, { started: false, message: 'nothing is queued' })
+      if (runnerDown()) return json(res, 503, { error: RUNNER_OFFLINE_MESSAGE })
       if (IN_DOCKER) {
         try {
           const r = await fetch(`${HOST_RUNNER_URL}/gen/run`, { method: 'POST', headers: { 'x-runner-token': HOST_RUNNER_TOKEN } })
@@ -2270,6 +2278,7 @@ const server = createServer(async (req, res) => {
       // ?only=<build ids> refreshes just those builds (the Refresh button on a stale card); none = all four.
       const only = new URL(req.url, 'http://x').searchParams.get('only') || ''
       if (only && !/^(nightly-debug|nightly-prod|latest-debug|latest-prod)(,(nightly-debug|nightly-prod|latest-debug|latest-prod))*$/.test(only)) return json(res, 400, { error: 'unknown build id' })
+      if (runnerDown()) return json(res, 503, { error: RUNNER_OFFLINE_MESSAGE })
       if (IN_DOCKER) {
         let hostRes
         try { hostRes = await fetch(`${HOST_RUNNER_URL}/builds/rebuild${only ? `?only=${only}` : ''}`, { method: 'POST', headers: { 'x-runner-token': HOST_RUNNER_TOKEN } }) } catch { return json(res, 502, { error: 'Could not reach the host-runner. Start it on your PC: npm run spec:host-runner' }) }
@@ -2452,6 +2461,7 @@ const server = createServer(async (req, res) => {
     if (path === '/api/tests/run' && req.method === 'POST') {
       const current = await readTestRun()
       if (current.running) return json(res, 409, { error: 'a test run is already in progress', run: current })
+      if (runnerDown()) return json(res, 503, { error: RUNNER_OFFLINE_MESSAGE })
       if (IN_DOCKER) {
         let hostRes
         try {
@@ -2477,6 +2487,10 @@ const server = createServer(async (req, res) => {
     }
 
     // Headless Claude runs (docs/spec/spec-web-agent-runs.md). State is files under state/runs/.
+    if (path === '/api/runner/status' && req.method === 'GET') {
+      if (session.role !== 'admin') return json(res, 403, { error: 'admin only' })
+      return json(res, 200, { docker: IN_DOCKER, ...runnerStatus.snapshot() })
+    }
     if (path === '/api/runs' && req.method === 'GET') {
       const runs = listRuns().slice(0, 10).map(runView)
       const domain = domainOf(url.searchParams.get('domain'))

@@ -92,6 +92,10 @@
   @media (max-width:760px){ .wb-cols{grid-template-columns:1fr} }
   .agent-bar{display:flex; align-items:center; gap:.8rem; padding:.4rem .9rem; background:var(--raised); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:30}
   .agent-bar[hidden], .agent-row[hidden], .agent-bar [hidden]{display:none}
+  .runner-pill{margin-left:auto; font-size:var(--text-xs, .75rem); padding:.15rem .6rem; border-radius:999px; border:1px solid var(--line); color:#6b7280}
+  .runner-pill.on{color:#15803d; border-color:#86efac; background:#f0fdf4}
+  .runner-pill.off{color:#b91c1c; border-color:#fca5a5; background:#fef2f2}
+  [data-needs-runner]:disabled{cursor:not-allowed}
   .agent-row{display:flex; align-items:center; gap:.7rem; flex:1; min-width:0; flex-wrap:wrap}
   .agent-row .dot{width:8px; height:8px; border-radius:50%; background:#fbbf24; flex:none; animation:wip-pulse 1.4s ease-in-out infinite}
   .agent-step{flex:1; min-width:0; font:12px var(--mono); color:var(--fg2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -768,8 +772,8 @@
 </div>
 <div class="agent-bar" id="agentBar" hidden>
   <div class="agent-row" id="agentIdle">
-    <button id="implementBtn" class="act small agent-implement" hidden title="A work item whose rewritten spec you confirmed: Claude creates the tickets, builds, verifies and leaves it in QA"></button>
-    <button id="startWorkBtn" class="act small agent-start" title="Runs the finish-ready-stubs skill headlessly on this PC (needs the claude CLI logged in)">▶ START WORKING</button>
+    <button id="implementBtn" data-needs-runner class="act small agent-implement" hidden title="A work item whose rewritten spec you confirmed: Claude creates the tickets, builds, verifies and leaves it in QA"></button>
+    <button id="startWorkBtn" data-needs-runner class="act small agent-start" title="Runs the finish-ready-stubs skill headlessly on this PC (needs the claude CLI logged in)">▶ START WORKING</button>
     <a href="#" id="agentUnconf" class="agent-link" hidden></a>
     <span class="muted" id="agentLast"></span>
   </div>
@@ -781,6 +785,7 @@
     <button id="agentStopBtn" class="act small ghost">Stop</button>
   </div>
   <a href="#" id="agentLogLink" target="_blank" rel="noopener" class="agent-link" hidden>log</a>
+  <span class="runner-pill" id="runnerPill" hidden></span>
 </div>
 <header>
   <h1>PLAY<span>WORK</span> spec</h1>
@@ -796,7 +801,7 @@
     <button data-tab="assets">Assets</button>
     <button data-tab="product">Product</button>
     <button data-tab="downloads">Downloads</button>
-    <button data-tab="manage" title="Licenses, balls and customers (second password)">Manage</button>
+    <button data-tab="manage" data-needs-runner title="Licenses, balls and customers (second password)">Manage</button>
   </nav>
   <div class="grow"></div>
   <div class="pill" id="counts">…</div>
@@ -854,7 +859,7 @@
           <button type="button" class="filter-chip" data-filter="done">done</button>
         </div>
         <div class="grow"></div>
-        <button id="startWorkBtn2" class="act small agent-start" title="Same as START WORKING in the bar at the top">▶ START WORKING</button>
+        <button id="startWorkBtn2" data-needs-runner class="act small agent-start" title="Same as START WORKING in the bar at the top">▶ START WORKING</button>
         <button id="newStubBtn" class="act small">+ New Stub</button>
       </div>
       <div class="toolbar" style="padding-top:.5rem;padding-bottom:.5rem">
@@ -868,8 +873,8 @@
         </label>
         <button id="catAllBtn" class="act small ghost">▾ Open all categories</button>
         <div class="grow"></div>
-        <button id="catAiBtn" class="act small" title="Starts a headless Claude run that sorts the stubs with no category into short categories">🏷 Categorize with AI</button>
-        <button id="catAiAllBtn" class="act small ghost" title="Re-sorts every stub, merging and renaming categories">Recategorize all</button>
+        <button id="catAiBtn" data-needs-runner class="act small" title="Starts a headless Claude run that sorts the stubs with no category into short categories">🏷 Categorize with AI</button>
+        <button id="catAiAllBtn" data-needs-runner class="act small ghost" title="Re-sorts every stub, merging and renaming categories">Recategorize all</button>
       </div>
       <div id="newStubForm" style="display:none;padding:.8rem;border-bottom:1px solid var(--line);background:var(--raised)">
         <input id="newStubTitle" placeholder="Short title…" autocomplete="off" style="margin-bottom:.5rem">
@@ -899,7 +904,7 @@
         <div class="muted">Run the unit + e2e suites and refresh the results below — no need to leave the browser.</div>
         <div class="grow"></div>
         <span class="muted" id="lastRunTimeLabel" style="font:12px var(--mono)"></span>
-        <button id="runFullSuiteBtn" class="act small">▶ Run Full Suite</button>
+        <button id="runFullSuiteBtn" data-needs-runner class="act small">▶ Run Full Suite</button>
       </div>
 
       <div class="test-fold open" id="foldE2e">
@@ -961,7 +966,7 @@
             <div class="chip-row" id="auFilters"></div>
             <div class="grow"></div>
             <div class="muted" id="auCount">…</div>
-            <button id="auRun" class="act small">Run queued jobs</button>
+            <button id="auRun" data-needs-runner class="act small">Run queued jobs</button>
             <button id="auRefresh" class="act small ghost">Refresh</button>
           </div>
           <div class="muted" id="auMeta" style="padding:.5rem .9rem 0"></div>
@@ -979,7 +984,7 @@
             <div class="chip-row" id="imFilters"></div>
             <div class="grow"></div>
             <div class="muted" id="imCount">…</div>
-            <button id="imRun" class="act small">Run queued jobs</button>
+            <button id="imRun" data-needs-runner class="act small">Run queued jobs</button>
             <button id="imRefresh" class="act small ghost">Refresh</button>
           </div>
           <div class="muted" id="imMeta" style="padding:.5rem .9rem 0"></div>
@@ -2002,7 +2007,7 @@ function fileDiffBlock(c, label) {
   if (c.hunks) d.appendChild(diffView(c.hunks))
   return d
 }
-const wbtn = (label, cls, fn) => { const b = el('button', 'act small ' + cls, label); b.type = 'button'; b.onclick = async () => { b.disabled = true; try { await fn() } finally { b.disabled = false } }; return b }
+const wbtn = (label, cls, fn, needsRunner) => { const b = el('button', 'act small ' + cls, label); b.type = 'button'; b.onclick = async () => { b.disabled = true; try { await fn() } finally { b.disabled = false; syncRunnerGate() } }; if (needsRunner) gateRunnerBtn(b); return b }
 const wmsg = (r, fallback) => alert(r.status === 409 && r.d.run ? 'Another run is in progress; try again when it finishes.' : (r.d.error || fallback))
 
 async function completeChanges() {
@@ -2121,7 +2126,7 @@ function redoButtons(w) {
   }
   const row = el('div', 'work-acts')
   row.appendChild(el('span', 'muted', 'Retry a step:'))
-  for (const step of ['analysis', 'rewrite', 'work']) if (can[step]) row.appendChild(wbtn(REDO_LABEL[step], 'ghost', () => redoStep(w, step)))
+  for (const step of ['analysis', 'rewrite', 'work']) if (can[step]) row.appendChild(wbtn(REDO_LABEL[step], 'ghost', () => redoStep(w, step), true))
   return row
 }
 
@@ -2132,12 +2137,12 @@ function workActions(w, d) {
     if (!r.ok) { wmsg(r, 'That did not work'); return false }
     await loadWork(); loadFinishStubsState(); return true
   }
-  if (w.status === 'collected') bar.appendChild(wbtn(w.lastError ? 'Analyze again' : 'Analyze', 'agent-implement', () => post('analyze')))
+  if (w.status === 'collected') bar.appendChild(wbtn(w.lastError ? 'Analyze again' : 'Analyze', 'agent-implement', () => post('analyze'), true))
   if (w.status === 'analyzing') bar.appendChild(el('span', 'muted', 'Claude is reading the whole spec, the stubs and the code. ' + (d && d.run && d.run.steps && d.run.steps.length ? d.run.steps[d.run.steps.length - 1].text.slice(0, 100) : 'Starting…')))
   if (w.status === 'questions') bar.appendChild(el('span', 'muted', 'Answer the ' + w.questions.filter((q) => q.blocking && !q.answer).length + ' blocking question(s) to unlock the spec rewrite.'))
   if (w.status === 'ready') {
     if (w.specFeedback) bar.appendChild(el('span', 'muted', 'Your review comment (' + w.specFeedback.by + '): ' + w.specFeedback.reason + '  '))
-    bar.appendChild(wbtn(w.specFeedback ? 'Rewrite the spec again' : 'Rewrite the spec', 'agent-implement', () => rewriteSpec(w.id)))
+    bar.appendChild(wbtn(w.specFeedback ? 'Rewrite the spec again' : 'Rewrite the spec', 'agent-implement', () => rewriteSpec(w.id), true))
   }
   if (w.status === 'rewriting') bar.appendChild(el('span', 'muted', 'Claude is moving, reformatting and cross-referencing the text. No tickets yet.' + (d && d.run && d.run.steps && d.run.steps.length ? ' Last step: ' + d.run.steps[d.run.steps.length - 1].text.slice(0, 90) : '')))
   if (w.status === 'spec-review') {
@@ -2150,11 +2155,11 @@ function workActions(w, d) {
   }
   if (w.status === 'approved') {
     if (w.sentBack) bar.appendChild(el('span', 'muted', 'Sent back by ' + w.sentBack.by + ': ' + w.sentBack.reason + '  '))
-    bar.appendChild(wbtn(w.sentBack ? 'Start working again (rework)' : 'Start working on ' + w.id, 'agent-implement', () => startWorkItem(w.id)))
+    bar.appendChild(wbtn(w.sentBack ? 'Start working again (rework)' : 'Start working on ' + w.id, 'agent-implement', () => startWorkItem(w.id), true))
   }
   if (w.status === 'working' && w.waitingHuman) {
     bar.appendChild(el('div', 'wi-human', '⏸ Waiting for you: ' + (w.waitingHuman.note || 'see the banner at the top')))
-    bar.appendChild(wbtn('▶ Resume the run', 'agent-implement', () => resumeWorkItem(w.id)))
+    bar.appendChild(wbtn('▶ Resume the run', 'agent-implement', () => resumeWorkItem(w.id), true))
   } else if (w.status === 'working') bar.appendChild(el('span', 'muted', 'Claude is creating tickets, building and verifying. Progress is in the banner at the top and in the stubs below.' + (d && d.run && d.run.steps && d.run.steps.length ? ' Last step: ' + d.run.steps[d.run.steps.length - 1].text.slice(0, 90) : '')))
   if (w.status === 'failed') { if (w.analysis) {
     // A failed development run is retried by running the development again at once; the confirmed spec and the tickets stay.
@@ -2163,9 +2168,9 @@ function workActions(w, d) {
       const r = await postJson('/api/work/' + w.id + '/retry', {}); if (!r.ok) return wmsg(r, 'Could not retry')
       const go = await postJson('/api/work/' + w.id + '/start', { by }); if (!go.ok) wmsg(go, 'Reset; press Start working to continue')
       await loadWork(); loadFinishStubsState()
-    }))
-    else bar.appendChild(wbtn('Retry', 'agent-implement', () => post('retry')))
-  } else bar.appendChild(wbtn('Analyze again', 'agent-implement', () => post('analyze'))) }
+    }, true))
+    else bar.appendChild(wbtn('Retry', 'agent-implement', () => post('retry'), true))
+  } else bar.appendChild(wbtn('Analyze again', 'agent-implement', () => post('analyze'), true)) }
   if (w.status === 'in-qa') {
     const a = el('a', 'act small ghost', 'Try it in the web build'); a.href = '/web-build/?mock=1'; a.target = '_blank'; a.rel = 'noopener'
     bar.appendChild(a)
@@ -3848,9 +3853,39 @@ async function loadFinishStubsState() {
           : '✗ ' + run.label + ' ' + run.status + ' · ' + fmtWhen(run.finishedAt) + (run.error ? ' — ' + run.error.slice(0, 120) : '')
       }
     }
+    syncRunnerGate()
     bar.hidden = false
   } catch { /* best-effort — a failed check just leaves things as they were */ }
 }
+// Host-runner health (Docker only): while offline, buttons that need it are disabled with the reason as tooltip.
+let RUNNER = { docker: false, online: null }
+const RUNNER_HOW = "Start-ScheduledTask 'Playwork host-runner' or npm run spec:host-runner"
+const runnerReason = () => RUNNER.docker && RUNNER.online === false ? 'The host-runner is offline. Start it on your PC: ' + RUNNER_HOW : ''
+function gateRunnerBtn(b) { b.dataset.needsRunner = ''; syncRunnerGate() }
+function syncRunnerGate() {
+  const why = runnerReason()
+  for (const b of document.querySelectorAll('[data-needs-runner]')) {
+    if (b.dataset.runnerTitle === undefined) b.dataset.runnerTitle = b.title || ''
+    if (why) { b.disabled = true; b.title = why; b.dataset.runnerOff = '1' }
+    else if (b.dataset.runnerOff) { b.disabled = false; b.title = b.dataset.runnerTitle; delete b.dataset.runnerOff }
+  }
+}
+async function loadRunnerStatus() {
+  if (PW_ROLE !== 'admin') return
+  const pill = $('#runnerPill')
+  try {
+    const r = await fetch('/api/runner/status').then((x) => x.json())
+    RUNNER = r
+    pill.hidden = !r.docker
+    pill.className = 'runner-pill ' + (r.online === true ? 'on' : r.online === false ? 'off' : '')
+    pill.textContent = r.online === true ? '● Runner online' : r.online === false
+      ? '● Runner offline' + (r.offlineSince ? ' since ' + new Date(r.offlineSince).toLocaleTimeString() : '') + ' · start it: ' + RUNNER_HOW
+      : '● Runner checking…'
+    pill.title = r.online === false ? runnerReason() : ''
+    syncRunnerGate()
+  } catch { /* best-effort; keep the last known state */ }
+}
+if (!IS_RESTRICTED) { loadRunnerStatus(); setInterval(loadRunnerStatus, 10000) }
 if (!IS_RESTRICTED) { loadFinishStubsState(); setInterval(loadFinishStubsState, 3000) }
 
 // Nothing enabled means the run has nothing to build; make the person choose on purpose. Resolves 'go' or 'cancel'.
@@ -3961,7 +3996,7 @@ async function loadBuildInfo() {
     // then the cards reload with the fresh manifest.
     const bar = el('div'); bar.style.cssText = 'grid-column:1 / -1;display:flex;flex-direction:column;gap:.35rem'
     const top = el('div'); top.style.cssText = 'display:flex;gap:.8rem;align-items:center;flex-wrap:wrap'
-    const rb = el('button', 'act small', 'Rebuild all builds'); const rs = el('span', 'muted')
+    const rb = el('button', 'act small', 'Rebuild all builds'); gateRunnerBtn(rb); const rs = el('span', 'muted')
     top.appendChild(rb); top.appendChild(rs); bar.appendChild(top)
     const prog = el('div'); prog.style.cssText = 'display:grid;grid-template-columns:auto 1fr auto;gap:.15rem .8rem'
     bar.appendChild(prog); row.insertBefore(bar, row.firstChild)
@@ -4021,7 +4056,7 @@ async function loadBuildInfo() {
       // Refresh just this build. Safe to press: the published APK is only replaced when the new build succeeds, so a failed
       // build leaves the current one (and its card) exactly as it is.
       const refresh = (label) => {
-        const b = el('button', 'act small', label); b.style.cssText = 'margin-top:.4rem'
+        const b = el('button', 'act small', label); b.style.cssText = 'margin-top:.4rem'; gateRunnerBtn(b)
         b.onclick = async () => {
           if (!confirm('Refresh "' + title + '" now? The current APK stays available until the new one is built; if the build fails nothing changes.')) return
           b.disabled = true; rs.textContent = 'Starting…'
