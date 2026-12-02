@@ -65,6 +65,35 @@ body.prod .spin{filter:drop-shadow(0 0 8px #ff1744)}
 @keyframes turn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 label{display:block;margin:.4rem 0 .1rem;font-size:.85rem}
+/* Ask side panel (WI-4): minimized edge tab, half or full; the manage page stays usable beside it */
+#askTab{position:fixed;right:0;top:40%;z-index:8;writing-mode:vertical-rl;border-radius:10px 0 0 10px;margin:0;padding:.8rem .45rem;font-weight:700}
+#askPanel{position:fixed;top:0;right:0;bottom:0;width:50vw;z-index:8;display:flex;flex-direction:column;background:var(--panel);backdrop-filter:blur(6px);border-left:3px solid var(--line);color:var(--ink)}
+body.prod #askPanel{background:#3a0000f2}
+#askPanel.full{left:0;width:auto;border-left:0}
+#askPanel[hidden],#askTab[hidden]{display:none}
+body.ask-half main{max-width:none;width:50vw;margin:0;padding-right:1rem}
+body.ask-half .side.r{display:none}
+.askhead{display:flex;gap:.4rem;align-items:center;padding:.4rem .6rem;border-bottom:1px solid var(--line)}
+.askhead b{flex:1}
+.askbody{flex:1;min-height:0;display:flex;position:relative}
+.askdrawer{width:17rem;max-width:80%;overflow:auto;padding:.5rem;border-right:1px solid var(--line);background:var(--panel)}
+#askPanel:not(.full) .askdrawer,#askPanel.narrow .askdrawer{position:absolute;inset:0 auto 0 0;z-index:2;box-shadow:4px 0 12px #0006}
+.askdrawer[hidden]{display:none}
+.askchat{flex:1;min-width:0;display:flex;flex-direction:column}
+.askturns{flex:1;min-height:0;overflow:auto;padding:.6rem}
+.askturn{border:1px solid var(--line);border-radius:10px;padding:.5rem .7rem;margin:0 0 .7rem}
+.askq{font-weight:700;margin:0 0 .3rem}
+.askturn pre{background:#0002;border-radius:6px;padding:.4rem;overflow:auto;margin:.3rem 0}
+.askturn code{font-family:ui-monospace,Consolas,monospace;font-size:.9em}
+.askturn .tblwrap{overflow:auto;max-width:100%}
+.askturn p{margin:.3rem 0}
+.askbox{display:flex;gap:.4rem;padding:.5rem;border-top:1px solid var(--line)}
+.askbox textarea{flex:1;font:inherit;min-height:2.6rem;max-height:8rem;resize:vertical;border-radius:8px;border:1px solid var(--line);padding:.4rem}
+.asksess{border-bottom:1px solid var(--line);padding:.35rem 0;cursor:pointer}
+.asksess:hover{background:#0001}
+.asksess small{display:block;opacity:.75}
+.asksess.on{font-weight:700}
+.askbtns button{padding:.1rem .45rem;font-size:.8rem}
 </style>
 </head>
 <body class="stage">
@@ -84,6 +113,21 @@ label{display:block;margin:.4rem 0 .1rem;font-size:.85rem}
     <div class="card" id="pendingcard"><b>Pending changes</b> <span id="count" class="dim"></span><div id="pending"></div><div class="row"><button id="review" disabled>Review &amp; apply…</button><button id="clear" class="ghost">Discard all</button></div></div>
   </div>
 </main>
+<button id="askTab" hidden>Ask</button>
+<aside id="askPanel" hidden>
+  <div class="askhead">
+    <button id="askDrawerBtn" class="ghost" title="Chats">☰ Chats</button><b>Ask</b>
+    <span id="askSizeBtns"></span>
+  </div>
+  <div class="askbody">
+    <div class="askdrawer" id="askDrawer" hidden></div>
+    <div class="askchat">
+      <div class="askturns" id="askTurns"></div>
+      <div id="askMsg" class="err" style="padding:0 .6rem"></div>
+      <div class="askbox"><textarea id="askQ" rows="2" maxlength="1000" placeholder="Ask in plain language, read-only (Enter to send, Shift+Enter for a new line)"></textarea><button id="askGo">Ask</button></div>
+    </div>
+  </div>
+</aside>
 <div id="layer"></div>
 <script>
 'use strict'
@@ -141,6 +185,7 @@ function drawEnv() {
     bar.append(pw, el('button', { on: { click: go } }, 'Unlock ' + S.env))
   }
   if (open) drawTabs()
+  if (window.askSync) askSync()
 }
 async function refresh() {
   S.st = await api('/api/manage/state')
@@ -450,6 +495,235 @@ $('review').addEventListener('click', async () => {
 
 setInterval(() => { if (S.st && S.st.unlocked) api('/api/manage/state').then((s) => { if (!s.unlocked) { S.st = s; drawEnv() } }) }, 30000)
 refresh()
+</script>
+<script>
+'use strict'
+// Ask panel (WI-4). Everything Claude or the database returns is Markdown or plain text and goes in through
+// textContent, never innerHTML, so raw HTML shows as text and nothing is interpreted.
+const ASK = { env: null, sessions: [], archived: false, search: '', session: null, busy: false, offline: '', drawer: false }
+const SIZE_KEY = 'pwManageAskSize'
+const narrow = () => window.matchMedia('(max-width:700px)').matches
+const storedSize = () => { try { const v = localStorage.getItem(SIZE_KEY); return ['min', 'half', 'full'].includes(v) ? v : 'min' } catch { return 'min' } }
+const saveSize = (v) => { try { localStorage.setItem(SIZE_KEY, v) } catch { /* private mode: the size just is not remembered */ } }
+// Half cannot work on a narrow screen: it falls back to minimized there.
+const askSize = () => { const v = storedSize(); return narrow() && v === 'half' ? 'min' : v }
+const askOpen = () => !!(S.st && S.st.unlocked && S.st.env === S.env)
+
+// ---- safe Markdown ----
+const SAFE_LINK = /^(https?:|mailto:)/i
+const INLINE = /(`[^`]+`)|(!\[([^\]]*)\]\(([^)]*)\))|(\[([^\]]+)\]\(([^)\s]+)\))|(\*\*([^*]+)\*\*)|(\*([^*\s][^*]*)\*)|((?<![A-Za-z0-9])_([^_]+)_(?![A-Za-z0-9]))/
+function inline(text, into) {
+  let rest = text
+  while (rest) {
+    const m = INLINE.exec(rest)
+    if (!m) { into.append(rest); break }
+    if (m.index) into.append(rest.slice(0, m.index))
+    if (m[1]) into.append(el('code', {}, m[1].slice(1, -1)))
+    else if (m[2]) into.append(m[3] || '') // images are never loaded: the alt text stays
+    else if (m[5]) {
+      let ok = false
+      try { ok = SAFE_LINK.test(new URL(m[7]).protocol) } catch { ok = false }
+      if (ok) into.append(el('a', { href: m[7], target: '_blank', rel: 'noopener noreferrer' }, m[6]))
+      else into.append(m[6])
+    } else if (m[8]) into.append(el('b', {}, m[9]))
+    else if (m[10]) into.append(el('i', {}, m[11]))
+    else into.append(el('i', {}, m[13]))
+    rest = rest.slice(m.index + m[0].length)
+  }
+  return into
+}
+const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\(.)/g, '$1'))
+function renderMarkdown(src) {
+  const root = el('div', {})
+  const lines = String(src ?? '').replace(/\r/g, '').split('\n')
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (!line.trim()) { i++; continue }
+    if (/^```/.test(line)) {
+      const body = []
+      i++
+      while (i < lines.length && !/^```/.test(lines[i])) body.push(lines[i++])
+      i++
+      root.append(el('pre', {}, el('code', {}, body.join('\n'))))
+    } else if (/^\|/.test(line) && /^\|?\s*:?-{3,}/.test(lines[i + 1] || '')) {
+      const head = splitRow(line)
+      i += 2
+      const rows = []
+      while (i < lines.length && /^\|/.test(lines[i])) rows.push(splitRow(lines[i++]))
+      root.append(el('div', { className: 'tblwrap' }, el('table', {}, el('tr', {}, head.map((h) => el('th', {}, inline(h, el('span', {}))))),
+        rows.map((r) => el('tr', {}, r.map((c) => el('td', {}, inline(c, el('span', {})))))))))
+    } else if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
+      const items = []
+      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*([-*]|\d+\.)\s+/, ''))
+      root.append(el('ul', {}, items.map((t) => el('li', {}, inline(t, el('span', {}))))))
+    } else if (/^#{1,6}\s/.test(line)) {
+      root.append(el('p', {}, el('b', {}, inline(line.replace(/^#{1,6}\s+/, ''), el('span', {})))))
+      i++
+    } else {
+      const para = []
+      while (i < lines.length && lines[i].trim() && !/^(```|\|)/.test(lines[i]) && !/^\s*([-*]|\d+\.)\s+/.test(lines[i])) para.push(lines[i++])
+      if (!para.length) para.push(lines[i++])
+      root.append(el('p', {}, inline(para.join(' '), el('span', {}))))
+    }
+  }
+  return root
+}
+
+// ---- data ----
+const askApi = (op, extra) => api('/api/manage/run', { env: ASK.env, op, ...extra })
+async function checkRunner() {
+  // spec-web reports the host-runner only when it runs in Docker; a missing endpoint means nothing to check.
+  try {
+    const r = await fetch('/api/runner/status')
+    if (!r.ok) return ASK.offline = ''
+    const j = await r.json()
+    ASK.offline = j.docker && j.online === false ? 'The host-runner is not running on your PC. Start it: npm run spec:host-runner' : ''
+  } catch { ASK.offline = '' }
+}
+async function loadSessions() {
+  const r = await askApi('ask_sessions', { archived: ASK.archived, search: ASK.search })
+  ASK.sessions = r.sessions || []
+  drawDrawer()
+}
+async function openSession(id) {
+  const r = await askApi('ask_open', { session: id })
+  if (!r.ok) return setMsg(r.error)
+  ASK.session = r.session
+  ASK.drawer = false
+  drawAll()
+}
+const setMsg = (t) => { $('askMsg').textContent = t || '' }
+const fresh = (msg) => { setMsg(msg); drawAll() }
+
+async function sendQuestion() {
+  const q = $('askQ').value.trim()
+  if (!q || ASK.busy || ASK.offline) return
+  ASK.busy = true; setMsg(''); drawAll()
+  const r = await askApi('ask_question', { question: q, session: ASK.session?.id })
+  ASK.busy = false
+  if (r.ok) { $('askQ').value = ''; ASK.session = r.session; await loadSessions() }
+  fresh(r.ok ? '' : r.error || 'The question failed.')
+}
+async function runTurn(turn, op) {
+  if (ASK.busy || ASK.offline) return
+  ASK.busy = true; setMsg(''); drawAll()
+  const r = await askApi(op, { session: ASK.session.id, turn: turn.id })
+  ASK.busy = false
+  if (r.ok) { ASK.session = r.session; await loadSessions() }
+  fresh(r.ok ? '' : r.error || 'Could not run it.')
+}
+async function sessionOp(op, id, extra) {
+  const r = await askApi(op, { session: id, ...extra })
+  if (!r.ok) setMsg(r.error)
+  if (ASK.session?.id === id && ['ask_delete', 'ask_archive'].includes(op) && r.ok) ASK.session = null
+  await loadSessions()
+  drawAll()
+}
+function confirmDelete(s) {
+  const close = dialog(el('h3', {}, 'Delete this chat?'), el('p', {}, `"${s.title}" and its stored answers are removed from this PC for good.`),
+    el('div', { className: 'row' }, el('button', { on: { click: () => { close(); sessionOp('ask_delete', s.id) } } }, 'Yes, delete'), el('button', { className: 'ghost', on: { click: () => close() } }, 'No')))
+}
+function renameDialog(s) {
+  const input = el('input', { value: s.title, size: 40, maxLength: 60 })
+  const close = dialog(el('h3', {}, 'Rename chat'), input, el('div', { className: 'row' },
+    el('button', { on: { click: () => { close(); sessionOp('ask_rename', s.id, { title: input.value }) } } }, 'Save'), el('button', { className: 'ghost', on: { click: () => close() } }, 'Cancel')))
+}
+async function exportSession() {
+  const r = await askApi('ask_export', { session: ASK.session.id })
+  if (!r.ok) return setMsg(r.error)
+  const a = el('a', { href: URL.createObjectURL(new Blob([r.markdown], { type: 'text/markdown' })), download: `ask-${ASK.session.id.slice(0, 8)}.md` })
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); setMsg('Copied.') } catch { setMsg('Copy is blocked here; use Export as Markdown.') }
+}
+
+// ---- drawing ----
+const stamp = (t) => new Date(t * 1000).toLocaleString()
+function drawDrawer() {
+  const d = $('askDrawer'); d.replaceChildren()
+  const search = el('input', { placeholder: 'Search chats', value: ASK.search, size: 16 })
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { ASK.search = search.value; loadSessions() } })
+  d.append(el('button', { on: { click: () => { ASK.session = null; ASK.drawer = false; drawAll() } } }, '+ New chat'), el('div', { style: 'margin:.4rem 0' }, search),
+    el('label', {}, el('input', { type: 'checkbox', checked: ASK.archived, on: { change: (e) => { ASK.archived = e.target.checked; loadSessions() } } }), ' Archived'))
+  if (!ASK.sessions.length) d.append(el('p', { className: 'dim' }, ASK.archived ? 'No archived chats.' : 'No chats yet.'))
+  for (const s of ASK.sessions) {
+    d.append(el('div', { className: 'asksess' + (ASK.session?.id === s.id ? ' on' : ''), on: { click: () => openSession(s.id) } },
+      el('div', {}, s.title || '(untitled)'), el('small', {}, `${s.first_question} · ${s.turns} question${s.turns === 1 ? '' : 's'} · ${stamp(s.updated)}`),
+      el('div', { className: 'askbtns', on: { click: (e) => e.stopPropagation() } },
+        el('button', { className: 'ghost', on: { click: () => renameDialog(s) } }, 'Rename'),
+        el('button', { className: 'ghost', on: { click: () => sessionOp(s.archived ? 'ask_restore' : 'ask_archive', s.id) } }, s.archived ? 'Restore' : 'Archive'),
+        el('button', { className: 'ghost', on: { click: () => confirmDelete(s) } }, 'Delete'))))
+  }
+}
+function drawTurn(t) {
+  const box = el('div', { className: 'askturn' }, el('p', { className: 'askq' }, t.question), t.explanation ? renderMarkdown(t.explanation) : null)
+  if (t.sql) box.append(renderMarkdown('```sql\n' + t.sql + '\n```'))
+  else if (t.plan?.source === 'metrics') box.append(renderMarkdown(`- source: CloudWatch metrics\n- hours: ${t.plan.hours}\n- level: ${t.plan.level}`))
+  if (t.error) box.append(renderMarkdown(`**${t.status === 'refused' ? 'Not run' : 'Failed'}:** ${t.error}`))
+  if (t.answer_md) box.append(el('p', { className: 'dim' }, `Fetched ${t.fetched_at}`), renderMarkdown(t.answer_md))
+  const off = ASK.busy || !!ASK.offline
+  const btns = el('div', { className: 'askbtns' })
+  if (t.status === 'planned') btns.append(el('button', { disabled: off, title: ASK.offline, on: { click: () => runTurn(t, 'ask_run') } }, 'Run'))
+  if (['done', 'failed'].includes(t.status))
+    btns.append(el('button', { className: 'ghost', disabled: off, title: ASK.offline, on: { click: () => runTurn(t, 'ask_rerun') } }, 'Run again'))
+  btns.append(el('button', { className: 'ghost', on: { click: () => copyText(t.markdown) } }, 'Copy as Markdown'), el('span', { className: 'dim' }, ' asked ' + stamp(t.asked)))
+  box.append(btns)
+  return box
+}
+function drawChat() {
+  const box = $('askTurns'); box.replaceChildren()
+  if (ASK.session) {
+    box.append(el('div', { className: 'row' }, el('b', {}, ASK.session.title), el('span', { style: 'flex:1' }),
+      el('button', { className: 'ghost', on: { click: exportSession } }, 'Export as Markdown')))
+    for (const t of ASK.session.turns) box.append(drawTurn(t))
+  } else box.append(el('p', { className: 'dim' }, 'Ask about balls, licences, customers or users per ball, or about register traffic and errors. Nothing is changed and no rows are sent to Claude.'))
+  if (ASK.busy) box.append(loading('working…'))
+  box.scrollTop = box.scrollHeight
+}
+function drawAll() {
+  $('askGo').disabled = ASK.busy || !!ASK.offline
+  $('askQ').disabled = !!ASK.offline
+  $('askGo').title = ASK.offline
+  if (ASK.offline) setMsg(ASK.offline)
+  $('askDrawer').hidden = !ASK.drawer && !(askSize() === 'full' && !narrow())
+  drawChat(); drawDrawer(); drawSizeButtons()
+}
+function setSize(v) { saveSize(v); layout() }
+function drawSizeButtons() {
+  const b = $('askSizeBtns'); b.replaceChildren()
+  const btn = (label, v, title) => el('button', { className: 'ghost', title, on: { click: () => setSize(v) } }, label)
+  const size = askSize()
+  if (size === 'full') b.append(...(narrow() ? [] : [btn('Half', 'half', 'Half the page')]), btn('Minimize', 'min', 'Minimize'))
+  else b.append(btn('Full', 'full', 'Cover the whole page'), btn('Minimize', 'min', 'Minimize'))
+}
+// Minimizing only hides the panel: the open chat and a typed or running question stay as they are.
+function layout() {
+  const open = askOpen(), size = askSize()
+  $('askTab').hidden = !open || size !== 'min'
+  $('askPanel').hidden = !open || size === 'min'
+  $('askPanel').className = (size === 'full' ? 'full ' : '') + (narrow() ? 'narrow' : '')
+  document.body.classList.toggle('ask-half', open && size === 'half')
+  if (open && size !== 'min') { checkRunner().then(drawAll); drawAll() }
+}
+// Called from drawEnv: locking or switching environment empties the panel but keeps its size.
+window.askSync = () => {
+  const open = askOpen()
+  if (!open || ASK.env !== S.env) {
+    Object.assign(ASK, { env: open ? S.env : null, sessions: [], session: null, busy: false, drawer: false, search: '', archived: false })
+    $('askQ').value = ''; setMsg('')
+    if (open) loadSessions()
+  }
+  layout()
+}
+$('askTab').addEventListener('click', () => setSize(narrow() ? 'full' : 'half'))
+$('askDrawerBtn').addEventListener('click', () => { ASK.drawer = !ASK.drawer; drawAll() })
+$('askGo').addEventListener('click', sendQuestion)
+$('askQ').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion() } })
+window.matchMedia('(max-width:700px)').addEventListener('change', layout)
+setInterval(() => { if (askOpen() && askSize() !== 'min') checkRunner().then(drawAll) }, 30000)
+window.askSync()
 </script>
 </body>
 </html>

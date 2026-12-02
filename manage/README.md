@@ -34,3 +34,7 @@ Without Docker (`node tools/spec-web/server.mjs`) spec-web starts the scripts it
 - Writes: move a ball to another license, clear a ball's device, set a ball's customer, create/edit customers (not `id`). A preview is required before an apply, every change carries the value the person saw (stale rows are refused), and a batch is all-or-nothing.
 - Audit: CloudWatch Logs `/playwork/manage/<env>`, one stream per day, 365 days. A write is logged before it runs and refused if it cannot be logged.
 - Prod shows a flashing red page with warnings; stage is green. Prod's Yes button waits 2 seconds.
+
+## Ask (WI-4)
+
+A side panel on the manage page (minimized, half or full) answers plain-language, read-only questions. `web/ask-plan.mjs` asks the Claude CLI (`claude-sonnet-5-5`, medium effort, 20 s) for a JSON plan from the schema and earlier plans only, never rows; in Docker the host-runner's `POST /manage/plan` does it. `pwmanage/ask_check.py` checks the statement (one SELECT/WITH, LIMIT at most 200), `pwmanage/ask.py` runs it in `START TRANSACTION READ ONLY` on the existing role (15 s) and `pwmanage/ask_store.py` keeps chats as JSON under `state/ask/<env>/` (gitignored, on this PC only). Analytics and Firebase questions answer "not available". Limits: one question at a time, 20 per unlock per 15 minutes. Tests: `tests/test_ask*.py`, `web/routes.test.mjs`, `web/ask-plan.test.mjs`; none call Claude or AWS.
