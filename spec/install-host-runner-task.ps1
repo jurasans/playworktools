@@ -18,8 +18,11 @@ if (-not $token -or $token.Length -lt 24) {
 $node = (Get-Command node).Source
 $launcher = Join-Path $PSScriptRoot 'host-runner-launch.ps1'
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$launcher`" -Node `"$node`" -Root `"$root`""
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+# Watchdog: restart-on-failure does not relaunch a runner closed by Ctrl+C; IgnoreNew keeps a live one untouched.
+$watchdog = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
+$trigger = @($logon, $watchdog)
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -Hidden
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Description 'Runs tools/spec/host-runner.mjs for spec-web (Docker). Invisible.' -Force | Out-Null
 Start-ScheduledTask -TaskName $name
-Write-Host "installed '$name' (starts at logon, restarts if it dies, no window). Recreate the container so it sees the token: docker compose up -d"
+Write-Host "installed '$name' (starts at logon and every 5 minutes if not running, restarts if it dies, no window). Recreate the container so it sees the token: docker compose up -d"
