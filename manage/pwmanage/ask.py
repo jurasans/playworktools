@@ -9,7 +9,7 @@ import time
 
 from . import metrics
 from .ask_check import check_statement
-from .ask_md import json_value, metrics_tables, session_markdown, table, turn_markdown
+from .ask_md import details_markdown, json_value, metrics_tables, session_markdown, summary, table, turn_markdown
 from .ask_store import Store
 from .config import MAX_ROWS
 from .search import UserError
@@ -104,7 +104,7 @@ def _history(session):
 
 
 def _view(session):
-    return {**session, "turns": [{**t, "markdown": turn_markdown(t)} for t in session["turns"]]}
+    return {**session, "turns": [{**t, "markdown": turn_markdown(t), "summary": summary(t), "details_md": details_markdown(t)} for t in session["turns"]]}
 
 
 def _timed(fn, seconds, on_timeout=None):

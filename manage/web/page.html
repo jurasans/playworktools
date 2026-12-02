@@ -87,6 +87,7 @@ body.ask-half .side.r{display:none}
 .askturn code{font-family:ui-monospace,Consolas,monospace;font-size:.9em}
 .askturn .tblwrap{overflow:auto;max-width:100%}
 .askturn p{margin:.3rem 0}
+.askdetails{margin:.5rem 0;border-top:1px solid var(--line);padding-top:.3rem}.askdetails summary{cursor:pointer;opacity:.8}
 .askbox{display:flex;gap:.4rem;padding:.5rem;border-top:1px solid var(--line)}
 .askbox textarea{flex:1;font:inherit;min-height:2.6rem;max-height:8rem;resize:vertical;border-radius:8px;border:1px solid var(--line);padding:.4rem}
 .asksess{border-bottom:1px solid var(--line);padding:.35rem 0;cursor:pointer}
@@ -603,6 +604,7 @@ async function sendQuestion() {
   const r = await askApi('ask_question', { question: q, session: ASK.session?.id })
   ASK.busy = false
   if (r.ok) { $('askQ').value = ''; ASK.session = r.session; await loadSessions() }
+  else if (r.session?.id) { ASK.session = (await askApi('ask_open', { session: r.session.id })).session || r.session; await loadSessions() }
   fresh(r.ok ? '' : r.error || 'The question failed.')
 }
 async function runTurn(turn, op) {
@@ -658,14 +660,12 @@ function drawDrawer() {
   }
 }
 function drawTurn(t) {
-  const box = el('div', { className: 'askturn' }, el('p', { className: 'askq' }, t.question), t.explanation ? renderMarkdown(t.explanation) : null)
-  if (t.sql) box.append(renderMarkdown('```sql\n' + t.sql + '\n```'))
-  else if (t.plan?.source === 'metrics') box.append(renderMarkdown(`- source: CloudWatch metrics\n- hours: ${t.plan.hours}\n- level: ${t.plan.level}`))
-  if (t.error) box.append(renderMarkdown(`**${t.status === 'refused' ? 'Not run' : 'Failed'}:** ${t.error}`))
+  const box = el('div', { className: 'askturn' }, el('p', { className: 'askq' }, t.question))
+  if (t.summary) box.append(el('p', {}, el('b', {}, t.summary)))
   if (t.answer_md) box.append(el('p', { className: 'dim' }, `Fetched ${t.fetched_at}`), renderMarkdown(t.answer_md))
+  box.append(el('details', { className: 'askdetails' }, el('summary', {}, 'How this was answered'), renderMarkdown(t.details_md || '')))
   const off = ASK.busy || !!ASK.offline
   const btns = el('div', { className: 'askbtns' })
-  if (t.status === 'planned') btns.append(el('button', { disabled: off, title: ASK.offline, on: { click: () => runTurn(t, 'ask_run') } }, 'Run'))
   if (['done', 'failed'].includes(t.status))
     btns.append(el('button', { className: 'ghost', disabled: off, title: ASK.offline, on: { click: () => runTurn(t, 'ask_rerun') } }, 'Run again'))
   btns.append(el('button', { className: 'ghost', on: { click: () => copyText(t.markdown) } }, 'Copy as Markdown'), el('span', { className: 'dim' }, ' asked ' + stamp(t.asked)))
@@ -678,7 +678,7 @@ function drawChat() {
     box.append(el('div', { className: 'row' }, el('b', {}, ASK.session.title), el('span', { style: 'flex:1' }),
       el('button', { className: 'ghost', on: { click: exportSession } }, 'Export as Markdown')))
     for (const t of ASK.session.turns) box.append(drawTurn(t))
-  } else box.append(el('p', { className: 'dim' }, 'Ask about balls, licences, customers or users per ball, or about register traffic and errors. Nothing is changed and no rows are sent to Claude.'))
+  } else box.append(el('p', { className: 'dim' }, 'Ask about balls, licences, customers or users per ball, or about register traffic and errors. Read-only: nothing is changed and no rows are sent to Claude.'))
   if (ASK.busy) box.append(loading('working…'))
   box.scrollTop = box.scrollHeight
 }

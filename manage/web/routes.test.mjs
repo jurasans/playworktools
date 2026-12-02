@@ -120,7 +120,12 @@ function askFixture(extra = {}) {
   const plans = []
   const handle = createManage({
     password: 'pw',
-    run: async (r) => { seen.push(r); return r.op === 'ask_context' ? { ok: true, schema: {}, meanings: {}, history: [] } : { ok: true, session: { id: 'x' } } },
+    run: async (r) => {
+      seen.push(r)
+      if (r.op === 'ask_context') return { ok: true, schema: {}, meanings: {}, history: [] }
+      if (r.op === 'ask_plan') return { ok: true, turn: 't1', session: { id: 'x', turns: [{ id: 't1', status: r.plan.source === 'unsupported' ? 'refused' : 'planned' }] } }
+      return { ok: true, session: { id: 'x' } }
+    },
     plan: async (a) => { plans.push(a); return { plan: { source: 'db', sql: 'SELECT 1' } } },
     release: async () => {},
     ...extra,
@@ -144,10 +149,22 @@ test('a question is planned from the schema and history, then stored, with only 
   await unlock(handle)
   const r = await ask(handle, { op: 'ask_question', question: ' which balls? ', session: 's', sql: 'DROP', env2: 'prod' })
   assert.equal(r.status, 200)
-  assert.deepEqual(seen.filter((x) => x.op !== 'warm').map((x) => x.op), ['ask_context', 'ask_plan'])
+  assert.deepEqual(seen.filter((x) => x.op !== 'warm').map((x) => x.op), ['ask_context', 'ask_plan', 'ask_run'])
   assert.equal(plans[0].question, 'which balls?')
   const stored = seen.find((x) => x.op === 'ask_plan')
   assert.deepEqual(stored, { op: 'ask_plan', env: 'stage', actor: 'admin', session: 's', question: 'which balls?', plan: { source: 'db', sql: 'SELECT 1' } })
+})
+
+test('a planned question runs at once, with no confirmation; a refused one does not', async () => {
+  const { handle, seen } = askFixture({ plan: async () => ({ plan: { source: 'unsupported' } }) })
+  await unlock(handle)
+  await ask(handle, { op: 'ask_question', question: 'analytics?' })
+  assert.ok(!seen.some((x) => x.op === 'ask_run'))
+  const ok = askFixture()
+  await unlock(ok.handle)
+  await ask(ok.handle, { op: 'ask_question', question: 'q' })
+  assert.deepEqual(ok.seen.find((x) => x.op === 'ask_run'), { op: 'ask_run', env: 'stage', actor: 'admin', session: 'x', turn: 't1' })
+  assert.equal((await ask(ok.handle, { op: 'ask_run', session: 'x', turn: 't1' })).status, 400)
 })
 
 test('a planner failure says so and stores nothing', async () => {

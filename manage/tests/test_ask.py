@@ -84,6 +84,9 @@ def test_run_uses_a_read_only_transaction_and_rolls_back(store):
     assert conn.autocommit is False and conn.closed
     turn = answer["session"]["turns"][0]
     assert turn["status"] == "done" and turn["rows"] == [["AA"], ["BB"]] and "| AA |" in turn["answer_md"]
+    assert turn["summary"] == "Found 2 rows." and turn["markdown"].startswith("Found 2 rows.")
+    assert "read-only" in turn["details_md"] and "SELECT" in turn["details_md"] and "no rows were sent to Claude" in turn["details_md"]
+    assert turn["markdown"].index("| AA |") < turn["markdown"].index("How this was answered")
     assert audit.lines[-1]["op"] == "ask" and audit.lines[-1]["rows"] == 2 and audit.lines[-1]["who"]["user"] == "admin"
 
 

@@ -17,7 +17,7 @@ const READ_OPS = new Set(['search_sensors', 'list_licenses', 'search_customers',
 const FIELDS = ['query', 'field', 'limit', 'offset', 'sort', 'dir', 'hours', 'level']
 // Ask (WI-4): session ops pass straight through with only these fields; asking and re-running are rate limited below.
 const ASK_FIELDS = ['session', 'turn', 'title', 'search', 'archived']
-const ASK_OPS = new Set(['ask_sessions', 'ask_open', 'ask_export', 'ask_rename', 'ask_archive', 'ask_restore', 'ask_delete', 'ask_run', 'ask_rerun', 'ask_question'])
+const ASK_OPS = new Set(['ask_sessions', 'ask_open', 'ask_export', 'ask_rename', 'ask_archive', 'ask_restore', 'ask_delete', 'ask_rerun', 'ask_question'])
 const ASK_LIMIT = 20
 const ASK_WINDOW_MS = 15 * 60 * 1000
 
@@ -75,6 +75,15 @@ export function createManage({ password = process.env.MANAGE_PASSWORD, run = def
     try { return [200, await work()] } finally { live.busy = false }
   }
 
+  // Read-only is authorized always: a plan that passed the statement check runs at once, with no confirmation step.
+  async function runPlanned(u, actor, planned) {
+    if (!planned.ok) return planned
+    const turn = planned.session?.turns?.find((t) => t.id === planned.turn)
+    if (!turn || turn.status !== 'planned') return planned
+    const done = await run({ op: 'ask_run', env: u.env, actor, session: planned.session.id, turn: planned.turn })
+    return done.ok ? done : { ...done, session: planned.session } // the page reopens the chat to show the stored failure
+  }
+
   async function ask(key, actor, u, body) {
     const op = body.op
     const request = { op, env: u.env, actor }
@@ -87,10 +96,11 @@ export function createManage({ password = process.env.MANAGE_PASSWORD, run = def
         if (!ctx.ok) return ctx
         const planned = await plan({ schema: ctx.schema, meanings: ctx.meanings, history: ctx.history, question })
         if (planned.error) return { ok: false, kind: 'planner', error: planned.error }
-        return run({ op: 'ask_plan', env: u.env, actor, session: body.session, question, plan: planned.plan })
+        const plannedTurn = await run({ op: 'ask_plan', env: u.env, actor, session: body.session, question, plan: planned.plan })
+        return runPlanned(u, actor, plannedTurn)
       })
     }
-    if (op === 'ask_run' || op === 'ask_rerun') return guarded(key, op === 'ask_rerun', () => run(request))
+    if (op === 'ask_rerun') return guarded(key, true, () => run(request))
     return [200, await run(request)]
   }
 

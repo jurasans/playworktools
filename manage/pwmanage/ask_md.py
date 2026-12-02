@@ -76,21 +76,47 @@ def metrics_tables(result) -> str:
     return "\n\n".join(parts)
 
 
-def turn_markdown(turn) -> str:
-    """Explanation, statement (or parameters) and answer, as one Markdown text (Copy / Export use it)."""
+def summary(turn) -> str:
+    """One plain sentence built from the result; rows never go to Claude, so it cannot write this."""
+    plan = turn.get("plan") or {}
+    if turn.get("error"):
+        return f"{'Not run' if turn.get('status') == 'refused' else 'Failed'}: {turn['error']}"
+    if turn.get("status") != "done":
+        return ""
+    if plan.get("source") == "metrics":
+        return f"Traffic and errors for the last {plan.get('hours')} hours (level {plan.get('level')})."
+    count = turn.get("row_count") or 0
+    return "No rows matched." if not count else f"Found {count} row{'' if count == 1 else 's'}."
+
+
+def details_markdown(turn) -> str:
+    """What ran and how the answer was made, for the folded panel under the answer."""
     plan = turn.get("plan") or {}
     parts = []
-    if turn.get("explanation"):
-        parts.append(turn["explanation"])
     if turn.get("sql"):
-        parts.append(sql_block(turn["sql"]))
+        parts.append("**Tool:** database query, read-only\n\n" + sql_block(turn["sql"]))
     elif plan.get("source") == "metrics":
-        parts.append(params_list(plan))
-    if turn.get("error"):
-        parts.append(f"**Not run:** {turn['error']}")
+        parts.append("**Tool:** CloudWatch metrics\n\n" + params_list(plan))
+    else:
+        parts.append("**Tool:** none ran")
+    if turn.get("status") == "done":
+        parts.append(f"**Result:** {turn.get('row_count') or 0} rows, fetched {turn.get('fetched_at')}.")
+    parts.append("**How the response was generated:** Claude planned the query from the schema and the earlier plans only; "
+                 "the worker checked it and ran it in a read-only transaction. The table is the database's rows, formatted; "
+                 "no rows were sent to Claude.")
+    if turn.get("explanation"):
+        parts.append("**Why this query:** " + turn["explanation"])
+    return "\n\n".join(parts)
+
+
+def turn_markdown(turn) -> str:
+    """The answer, then how it was answered, as one Markdown text (Copy / Export use it)."""
+    parts = []
+    if summary(turn):
+        parts.append(summary(turn))
     if turn.get("answer_md"):
-        stamp = f"_Fetched {turn['fetched_at']}._\n\n" if turn.get("fetched_at") else ""
-        parts.append(stamp + turn["answer_md"])
+        parts.append(turn["answer_md"])
+    parts.append("### How this was answered\n\n" + details_markdown(turn))
     return "\n\n".join(parts)
 
 
