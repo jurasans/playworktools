@@ -234,12 +234,12 @@ test('empty or oversized questions and unknown ask operations are refused', asyn
 })
 
 // Analytics source (WI-5)
-test('the local analytics schema reaches the planner, and a plan of that source is stored like any other', async () => {
+test('the BigQuery and archive schemas reach the planner, and a plan of that source is stored like any other', async () => {
   const asked = []
   const { handle, seen } = askFixture({
     run: async (r) => {
       seen.push(r)
-      if (r.op === 'ask_context') return { ok: true, schema: {}, meanings: {}, history: [], analytics_schema: { events: [['event_name', 'TEXT']] }, analytics_meanings: { 'events.event_name': 'the event' } }
+      if (r.op === 'ask_context') return { ok: true, schema: {}, meanings: {}, history: [], analytics_schema: { events: [['event_name', 'TEXT']] }, analytics_meanings: { 'events.event_name': 'the event' }, bigquery: { table: 'T', columns: [], meanings: {}, window_days: 60 } }
       if (r.op === 'ask_plan') return { ok: true, turn: 't1', session: { id: 'x', turns: [{ id: 't1', status: 'planned' }] } }
       return { ok: true, session: { id: 'x' } }
     },
@@ -248,6 +248,7 @@ test('the local analytics schema reaches the planner, and a plan of that source 
   await unlock(handle)
   await ask(handle, { op: 'ask_question', question: 'opens?' })
   assert.deepEqual(asked[0].analyticsSchema, { events: [['event_name', 'TEXT']] })
+  assert.equal(asked[0].bigquery.table, 'T')
   assert.deepEqual(seen.find((x) => x.op === 'ask_plan').plan, { source: 'analytics', sql: 'SELECT 1' })
 })
 

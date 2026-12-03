@@ -52,7 +52,7 @@ def table(columns, rows, total=None) -> str:
 
 
 SENT_ROWS = 50
-_MASKED = re.compile(r"(^|_)(user|device)_id$", re.I)
+_MASKED = re.compile(r"(^|_)(user|device)_(pseudo_)?id$", re.I)
 
 
 def masked_rows(columns, rows, limit=SENT_ROWS):
@@ -88,10 +88,20 @@ def metrics_tables(result) -> str:
 
 
 def _until(turn) -> str:
-    """Every answer from the local analytics copy says how fresh the copy is."""
+    """Every analytics answer says how fresh its source is."""
     if (turn.get("plan") or {}).get("source") != "analytics":
         return ""
     return f"\n\n_Analytics data up to {turn.get('data_up_to') or 'unknown'}; only users who gave analytics consent are counted._"
+
+
+def _tool(turn) -> str:
+    plan = turn.get("plan") or {}
+    if plan.get("source") != "analytics":
+        return "database query, read-only"
+    if plan.get("store", "archive") == "archive":  # a turn stored before BigQuery existed has no store
+        return "analytics query on the local archive (SQLite, opened read-only)"
+    size = turn.get("bytes_processed")
+    return "analytics query on BigQuery (SELECT only, dry-run checked, 1 GB cap)" + ("" if size is None else f"; {size:,} bytes processed")
 
 
 def summary(turn) -> str:
@@ -122,17 +132,16 @@ def details_markdown(turn) -> str:
     plan = turn.get("plan") or {}
     parts = []
     if turn.get("sql"):
-        local = plan.get("source") == "analytics"
-        tool = "analytics query on the local export (SQLite, opened read-only)" if local else "database query, read-only"
-        parts.append(f"**Tool:** {tool}\n\n" + sql_block(turn["sql"]))
+        parts.append(f"**Tool:** {_tool(turn)}\n\n" + sql_block(turn["sql"]))
     elif plan.get("source") == "metrics":
         parts.append("**Tool:** CloudWatch metrics\n\n" + params_list(plan))
     else:
         parts.append("**Tool:** none ran")
     if turn.get("status") == "done":
-        parts.append(f"**Result:** {turn.get('row_count') or 0} rows, fetched {turn.get('fetched_at')}.")
+        until = f" Data up to {turn['data_up_to']}." if turn.get("data_up_to") else ""
+        parts.append(f"**Result:** {turn.get('row_count') or 0} rows, fetched {turn.get('fetched_at')}.{until}")
     parts.append("**How the response was generated:** Claude planned the query from the schema and the earlier plans only; "
-                 "the worker checked it and ran it in a read-only transaction. The table is the database's rows, formatted; "
+                 "the worker checked it and ran it read-only. The table is the database's rows, formatted; "
                  + _sent_note(turn))
     if turn.get("explanation"):
         parts.append("**Why this query:** " + turn["explanation"])

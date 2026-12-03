@@ -80,9 +80,9 @@ def handle(request, connect=db.connect, audit=None, store=None):
             result = metrics.collect(env.name, request.get("hours"), request.get("level"))
             _log(audit, request, request_id, {"op": op, "hours": result["hours"]})
             return {"ok": True, **result}
-        if op == "analytics_status":  # a local file only: no database, no cloud call
+        if op == "analytics_status":  # the archive file only: no database, no cloud call
             return analytics_db.status()
-        if op == "analytics_sync":  # BigQuery to the local file; the audit line says what was copied
+        if op == "analytics_sync":  # BigQuery to the archive file; the audit line says what was copied
             result = analytics_db.sync()  # a failure is audited by the generic handler below
             warning = _log(audit, request, request_id, {"status": "success", **result})
             return {"ok": True, **result, "status": analytics_db.status(), **({"audit_warning": warning} if warning else {})}

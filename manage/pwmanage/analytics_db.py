@@ -1,4 +1,5 @@
-"""Local copy of the Firebase analytics export (WI-5): one SQLite file that Ask reads read-only and the sync script fills."""
+"""Firebase analytics for Ask (WI-5): BigQuery is the live source for the last 60 days, a local SQLite archive keeps older history."""
+import calendar
 import hashlib
 import json
 import os
@@ -14,17 +15,36 @@ DB_PATH = STATE_DIR / "events.sqlite"
 CONFIG_PATH = STATE_DIR / "config.json"
 NOT_SET_UP = "analytics export not set up yet"
 OPS = ("analytics_status", "analytics_sync")
-COLUMNS = ("event_key", "event_date", "event_timestamp", "event_name", "platform", "app_version", "params")
+COLUMNS = ("event_key", "event_date", "event_timestamp", "event_name", "platform", "app_version", "sensor_mac", "params")
+BQ_WINDOW_DAYS = 60
+BQ_MAX_BYTES = 10 ** 9  # 1 GB billed at most per statement
+STALE_SYNC_DAYS = 30
+NOT_DELIVERED = "The analytics export is linked, but Google has not delivered the first day yet (it can take about a day)."
+BQ_COLUMNS = [["event_date", "STRING"], ["event_timestamp", "INT64"], ["event_name", "STRING"], ["platform", "STRING"],
+              ["app_info.version", "STRING"], ["user_pseudo_id", "STRING"],
+              ["event_params", "ARRAY<STRUCT<key STRING, value STRUCT<string_value STRING, int_value INT64, float_value FLOAT64, double_value FLOAT64>>>"]]
+BQ_MEANINGS = {
+    "event_date": "the day of the event as a STRING YYYYMMDD (UTC)",
+    "event_timestamp": "microseconds since 1970-01-01 UTC",
+    "event_name": "the analytics event, for example app_open",
+    "platform": "ANDROID, IOS or WEB",
+    "event_params": "read one parameter with (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'sensorMacId'); use value.int_value for numbers",
+    "table": "filter the days with WHERE _TABLE_SUFFIX BETWEEN '20261101' AND '20261201' (YYYYMMDD) so only those days are scanned; a statement may never read more than 1 GB",
+}
 MEANINGS = {
     "events.event_date": "the day of the event as YYYY-MM-DD (UTC, as Firebase exports it)",
     "events.event_timestamp": "microseconds since 1970-01-01 UTC",
     "events.event_name": "the analytics event, for example app_open",
     "events.platform": "ANDROID, IOS or WEB",
     "events.app_version": "the app version that sent the event",
+    "events.sensor_mac": "the ball's MAC address (the sensorMacId parameter), indexed together with event_date and event_name",
     "events.params": "JSON object of the event's parameters; read one with json_extract(params, '$.name'), for example '$.sensorMacId'",
 }
 # Forbidden on top of Ask's list for SQLite; mode=ro is the real wall.
 SQLITE_FORBIDDEN = ("PRAGMA", "ATTACH", "DETACH", "REPLACE", "LOAD_EXTENSION", "REINDEX", "ANALYZE")
+# BigQuery's dry run is the real wall (SELECT only, this dataset only); these keep other statement kinds from being shown.
+BIGQUERY_FORBIDDEN = ("EXPORT", "LOAD", "ASSERT", "DECLARE", "MERGE", "TEMP", "TEMPORARY")
+ARCHIVE_EMPTY = "the local archive has no data yet: run Sync now first"
 _lock = threading.Lock()
 
 
@@ -63,8 +83,18 @@ def data_up_to():
         conn.close()
 
 
+def sync_age_days(last_sync):
+    """Whole days since the last successful sync stamp, or None when there was none."""
+    try:
+        then = calendar.timegm(time.strptime(str(last_sync).replace(" UTC", ""), "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        return None
+    return max(0, int((time.time() - then) // 86400))
+
+
 def status() -> dict:
-    out = {"ok": True, "set_up": is_set_up(), "configured": bool(bq_config()), "data_up_to": None, "rows": 0, "last_sync": None}
+    out = {"ok": True, "set_up": is_set_up(), "configured": bool(bq_config()), "data_up_to": None, "rows": 0, "last_sync": None,
+           "sync_age_days": None, "stale": False}
     if out["set_up"]:
         conn = open_readonly()
         try:
@@ -73,6 +103,9 @@ def status() -> dict:
             out["last_sync"] = dict(conn.execute("SELECT key, value FROM sync_meta")).get("last_sync")
         finally:
             conn.close()
+        out["sync_age_days"] = sync_age_days(out["last_sync"])
+        # Days older than BigQuery's expiry are only kept by the archive, so a long gap means days at risk.
+        out["stale"] = out["sync_age_days"] is None or out["sync_age_days"] > STALE_SYNC_DAYS
     return out
 
 
@@ -128,15 +161,20 @@ def flatten(row) -> dict:
                                       row.get("event_bundle_sequence_id"), json.dumps(params, sort_keys=True, default=str)))
     return {"event_key": hashlib.sha256(ident.encode()).hexdigest(), "event_date": day, "event_timestamp": stamp,
             "event_name": row.get("event_name"), "platform": row.get("platform"), "app_version": row.get("app_version"),
-            "params": json.dumps(params, sort_keys=True, default=str)}
+            "sensor_mac": params.get("sensorMacId"), "params": json.dumps(params, sort_keys=True, default=str)}
 
 
 def _writable():
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.execute("CREATE TABLE IF NOT EXISTS events (event_key TEXT PRIMARY KEY, event_date TEXT, event_timestamp INTEGER, "
-                 "event_name TEXT, platform TEXT, app_version TEXT, params TEXT) WITHOUT ROWID")
-    conn.execute("CREATE INDEX IF NOT EXISTS events_by_day ON events (event_date, event_name)")
+                 "event_name TEXT, platform TEXT, app_version TEXT, sensor_mac TEXT, params TEXT) WITHOUT ROWID")
+    if "sensor_mac" not in [r[1] for r in conn.execute("PRAGMA table_info(events)")]:  # a file made before the column existed
+        conn.execute("ALTER TABLE events ADD COLUMN sensor_mac TEXT")
+        conn.execute("UPDATE events SET sensor_mac = json_extract(params, '$.sensorMacId')")
+    conn.execute("DROP INDEX IF EXISTS events_by_day")
+    conn.execute("CREATE INDEX IF NOT EXISTS events_by_mac ON events (sensor_mac, event_date, event_name)")
+    conn.execute("CREATE INDEX IF NOT EXISTS events_by_date ON events (event_date, event_name)")
     conn.execute("CREATE TABLE IF NOT EXISTS sync_meta (key TEXT PRIMARY KEY, value TEXT)")
     return conn
 
@@ -161,11 +199,14 @@ def resume_day():
     newest = data_up_to()
     if not newest:
         return None
-    return time.strftime("%Y%m%d", time.gmtime(time.mktime(time.strptime(newest, "%Y-%m-%d")) - 86400))
+    return time.strftime("%Y%m%d", time.gmtime(calendar.timegm(time.strptime(newest, "%Y-%m-%d")) - 86400))
 
 
 def sync(fetch=None) -> dict:
-    """Copy the export into the local file. `fetch(config, from_day)` yields raw rows (the BigQuery client by default)."""
+    """Copy the export into the archive. `fetch(config, from_day)` yields raw rows (the BigQuery client by default).
+
+    Starts the day before the newest archived one, so a missed sync catches up on every day BigQuery still has.
+    """
     config = bq_config()
     if not config:
         raise UserError(NOT_SET_UP)
@@ -175,20 +216,96 @@ def sync(fetch=None) -> dict:
     return {"rows": copied, "date_from": days[0] if days else None, "date_to": days[-1] if days else None, "data_up_to": data_up_to()}
 
 
-def _bigquery_rows(config, from_day):
-    """Rows of the daily events_* tables from `from_day` on, read with the owner's own Google login (no key file)."""
+def _client(config):
+    """(bigquery module, client) on the owner's own Google login; tests replace this."""
     try:
         from google.cloud import bigquery
     except ImportError:
         raise UserError("google-cloud-bigquery is not installed: pip install google-cloud-bigquery, then gcloud auth application-default login")
-    client = bigquery.Client(project=config["project"])
+    return bigquery, bigquery.Client(project=config["project"])
+
+
+def _is_missing(error) -> bool:
+    return type(error).__name__ == "NotFound"
+
+
+def _bigquery_rows(config, from_day):
+    """Rows of the daily events_* tables from `from_day` on, read with the owner's own Google login (no key file)."""
+    bigquery, client = _client(config)
     sql = (f"SELECT event_date, event_timestamp, event_name, platform, app_info.version AS app_version, user_pseudo_id, "
            f"event_bundle_sequence_id, event_params FROM `{config['project']}.{config['dataset']}.events_*`")
     job_config = None
     if from_day:
         sql += " WHERE _TABLE_SUFFIX >= @from_day"
         job_config = bigquery.QueryJobConfig(query_parameters=[bigquery.ScalarQueryParameter("from_day", "STRING", from_day)])
-    for row in client.query(sql, job_config=job_config).result():
-        item = dict(row.items())
-        item["event_params"] = [{"key": p["key"], "value": dict(p["value"].items())} for p in (item.get("event_params") or [])]
-        yield item
+    try:
+        for row in client.query(sql, job_config=job_config).result():
+            item = dict(row.items())
+            item["event_params"] = [{"key": p["key"], "value": dict(p["value"].items())} for p in (item.get("event_params") or [])]
+            yield item
+    except Exception as error:
+        if _is_missing(error):
+            raise UserError(NOT_DELIVERED)
+        raise
+
+
+def bigquery_info():
+    """What the planner needs about the live source, or None when the export is not linked in config."""
+    config = bq_config()
+    if not config:
+        return None
+    return {"table": f"`{config['project']}.{config['dataset']}.events_*`", "columns": BQ_COLUMNS, "meanings": BQ_MEANINGS,
+            "window_days": BQ_WINDOW_DAYS}
+
+
+def bigquery_data_up_to(client, config):
+    """Newest day with a finished daily table (YYYY-MM-DD), from table names only (free, no scan)."""
+    try:
+        days = [t.table_id[7:] for t in client.list_tables(f"{config['project']}.{config['dataset']}")
+                if t.table_id.startswith("events_") and t.table_id[7:].isdigit()]
+    except Exception as error:
+        if _is_missing(error):
+            raise UserError(NOT_DELIVERED)
+        raise
+    if not days:
+        raise UserError(NOT_DELIVERED)
+    day = max(days)
+    return f"{day[:4]}-{day[4:6]}-{day[6:8]}"
+
+
+def run_bigquery(sql, seconds, max_rows):
+    """(columns, rows, bytes_processed, data_up_to) of an already checked SELECT.
+
+    A dry run first: only a SELECT that reads this one dataset goes on; the real run is capped at BQ_MAX_BYTES billed.
+    """
+    config = bq_config()
+    if not config:
+        raise UserError(NOT_SET_UP)
+    bigquery, client = _client(config)
+    try:
+        dry = client.query(sql, job_config=bigquery.QueryJobConfig(dry_run=True, use_query_cache=False))
+        if (dry.statement_type or "SELECT") != "SELECT":
+            raise UserError("only a SELECT statement is allowed")
+        for ref in dry.referenced_tables or []:
+            if (ref.project, ref.dataset_id) != (config["project"], config["dataset"]):
+                raise UserError("the statement reads a table outside the analytics dataset")
+        job = client.query(sql, job_config=bigquery.QueryJobConfig(maximum_bytes_billed=BQ_MAX_BYTES))
+        result = job.result(timeout=seconds)
+        columns = [f.name for f in result.schema]
+        rows = []
+        for row in result:
+            rows.append(list(row.values()))
+            if len(rows) >= max_rows:
+                break
+        return columns, rows, job.total_bytes_processed or 0, bigquery_data_up_to(client, config)
+    except UserError:
+        raise
+    except Exception as error:
+        if _is_missing(error):
+            raise UserError(NOT_DELIVERED)
+        text = str(error)
+        if "bytesBilledLimitExceeded" in text or "bytes billed" in text.lower():
+            raise UserError("the statement would read more than 1 GB: narrow the days with _TABLE_SUFFIX")
+        if type(error).__name__ in ("Forbidden", "BadRequest"):
+            raise UserError(f"BigQuery refused the statement: {text[:300]}")
+        raise

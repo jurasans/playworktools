@@ -105,7 +105,7 @@ export function createManage({ password = process.env.MANAGE_PASSWORD, run = def
       return guarded(key, true, async () => {
         const ctx = await run({ op: 'ask_context', env: u.env, actor, session: body.session })
         if (!ctx.ok) return ctx
-        const planned = await plan({ schema: ctx.schema, meanings: ctx.meanings, analyticsSchema: ctx.analytics_schema, analyticsMeanings: ctx.analytics_meanings, history: ctx.history, question })
+        const planned = await plan({ schema: ctx.schema, meanings: ctx.meanings, analyticsSchema: ctx.analytics_schema, analyticsMeanings: ctx.analytics_meanings, bigquery: ctx.bigquery, history: ctx.history, question })
         if (planned.error) return { ok: false, kind: 'planner', error: planned.error }
         const plannedTurn = await run({ op: 'ask_plan', env: u.env, actor, session: body.session, question, plan: planned.plan })
         return runPlanned(u, actor, plannedTurn)

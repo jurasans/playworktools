@@ -5,3 +5,5 @@ pg8000==1.31.5
 # pg8000 1.31.5 calls scramp.make_channel_binding, which scramp 1.5.0 removed
 scramp==1.4.5
 pytest==8.3.4
+# Ask analytics source (WI-5): reads the BigQuery sandbox export
+google-cloud-bigquery==3.47.0

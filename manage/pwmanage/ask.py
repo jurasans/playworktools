@@ -61,7 +61,10 @@ def parse_plan(raw) -> dict:
         sql = raw.get("sql")
         if not isinstance(sql, str):
             raise UserError("the plan has no statement")
-        return {"source": source, "sql": sql, "explanation": explanation}
+        plan = {"source": source, "sql": sql, "explanation": explanation}
+        if source == "analytics":  # BigQuery unless the plan names the archive: the last 60 days are the default
+            plan["store"] = "archive" if raw.get("store") == "archive" else "bigquery"
+        return plan
     if source == "metrics":
         return {"source": "metrics", "hours": _hours(raw.get("hours")), "level": _level(raw.get("level")), "explanation": explanation}
     why = str(raw.get("why") or "").strip()[:EXPLANATION_MAX] if source == "unsupported" else ""
@@ -156,14 +159,19 @@ def _execute(turn, env_name, conn):
         columns, rows = _timed(lambda: run_readonly(conn, sql), STATEMENT_SECONDS, getattr(conn, "kill", None))
         turn.update(columns=columns, rows=rows, row_count=len(rows), answer_md=table(columns, rows))
     elif plan["source"] == "analytics":
-        sql = check_statement(turn["sql"], analytics_db.SQLITE_FORBIDDEN)
+        live = plan.get("store", "archive") == "bigquery"  # a turn stored before BigQuery existed has no store: it was the archive
+        sql = check_statement(turn["sql"], analytics_db.BIGQUERY_FORBIDDEN if live else analytics_db.SQLITE_FORBIDDEN)
+        bytes_processed = None
         try:
-            columns, rows = analytics_db.run_query(sql, STATEMENT_SECONDS, MAX_ROWS)
+            if live:
+                columns, rows, bytes_processed, until = analytics_db.run_bigquery(sql, STATEMENT_SECONDS, MAX_ROWS)
+            else:
+                columns, rows = analytics_db.run_query(sql, STATEMENT_SECONDS, MAX_ROWS)
+                until = analytics_db.data_up_to()
         except TimeoutError as error:
             raise Timeout(str(error))
         rows = [[json_value(v) for v in row] for row in rows]
-        until = analytics_db.data_up_to()
-        turn.update(sql=sql, columns=columns, rows=rows, row_count=len(rows), data_up_to=until,
+        turn.update(sql=sql, columns=columns, rows=rows, row_count=len(rows), data_up_to=until, bytes_processed=bytes_processed,
                     answer_md=table(columns, rows))
     else:
         result = _timed(lambda: metrics.collect(env_name, plan["hours"], plan["level"]), STATEMENT_SECONDS)
@@ -205,7 +213,8 @@ def dispatch(request, env_name, connect, env, store=None):
         finally:
             conn.close()
         return {"ok": True, "schema": schema, "meanings": MEANINGS, "history": _history(session) if session else [],
-                "analytics_schema": analytics_db.schema(), "analytics_meanings": analytics_db.MEANINGS}, None
+                "analytics_schema": analytics_db.schema(), "analytics_meanings": analytics_db.MEANINGS,
+                "bigquery": analytics_db.bigquery_info()}, None
     if op == "ask_plan":
         return _plan_turn(request, env_name, store)
     session = store.load(env_name, request.get("session"))
@@ -255,9 +264,14 @@ def _plan_turn(request, env_name, store):
         if plan["source"] == "db":
             turn["sql"] = check_statement(plan["sql"])
         elif plan["source"] == "analytics":
-            if not analytics_db.is_set_up():
-                raise UserError(analytics_db.NOT_SET_UP)
-            turn["sql"] = check_statement(plan["sql"], analytics_db.SQLITE_FORBIDDEN)
+            if plan["store"] == "bigquery":
+                if not analytics_db.bq_config():
+                    raise UserError(analytics_db.NOT_SET_UP)
+                turn["sql"] = check_statement(plan["sql"], analytics_db.BIGQUERY_FORBIDDEN)
+            else:
+                if not analytics_db.is_set_up():
+                    raise UserError(analytics_db.ARCHIVE_EMPTY)
+                turn["sql"] = check_statement(plan["sql"], analytics_db.SQLITE_FORBIDDEN)
         elif plan["source"] == "unsupported":
             turn.update(status="refused", error=plan["why"])
     except UserError as error:  # the statement is still shown (when there is one) with the reason it was refused

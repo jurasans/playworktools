@@ -1,4 +1,4 @@
-"""Copy the Firebase analytics export (BigQuery sandbox) into the local SQLite file Ask reads (WI-5).
+"""Copy the Firebase analytics export (BigQuery sandbox) into the local SQLite archive that keeps history past BigQuery's expiry (WI-5).
 
 Run by hand or by the daily task: python analytics_sync.py. Needs `gcloud auth application-default login` once.
 """

@@ -12,14 +12,15 @@ const INSTRUCTIONS = `You turn one question about the Playwork licensing data in
 Shapes:
 {"source":"db","sql":"SELECT ...","explanation":"..."}  a PostgreSQL SELECT (or WITH ... SELECT) over the tables below.
 {"source":"metrics","hours":24,"level":"ALL","explanation":"..."}  traffic and error figures from CloudWatch for the register API (hours 1 to 336; level ALL, INFO, WARNING, ERROR or CRITICAL).
-{"source":"analytics","sql":"SELECT ...","explanation":"..."}  a SQLite SELECT over the analytics table below (app usage events copied from Firebase; only users who gave analytics consent).
+{"source":"analytics","store":"bigquery","sql":"SELECT ...","explanation":"..."}  a BigQuery Standard SQL SELECT over the events table below: the live source for the last 60 days, and the default when the question names no period (app usage events from Firebase; only users who gave analytics consent).
+{"source":"analytics","store":"archive","sql":"SELECT ...","explanation":"..."}  a SQLite SELECT over the archive table below: only when the question reaches back further than 60 days. Never combine the two in one statement.
 {"source":"unsupported","why":"...","explanation":""}  anything else.
 Rules:
 - One statement, no semicolon, no comments, read-only, and put a LIMIT of at most 200 on it.
 - Use only the tables and columns listed. Do not invent columns.
 - Select only the columns the question needs (for "balls that start with 2 in their MAC" that is the MAC and what was asked), never SELECT *.
 - "explanation" is Markdown, at most 400 characters: what you will run and why, about the question and the schema only.
-- Questions about analytics, Firebase events or app usage use the analytics table when one is listed below (SQLite syntax: json_extract(params, '$.name') reads a parameter). When no analytics table is listed they are not available: answer {"source":"unsupported","why":"Analytics export not set up yet.","explanation":""}.
+- Questions about analytics, Firebase events or app usage use the BigQuery table (or, for periods older than 60 days, the archive) when listed below. In BigQuery always filter the days with _TABLE_SUFFIX and read a parameter with (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'name'); in the archive json_extract(params, '$.name') reads one and sensor_mac is the ball's MAC. When neither is listed they are not available: answer {"source":"unsupported","why":"Analytics export not set up yet.","explanation":""}.
 - A follow-up question refines the earlier plans listed under "Earlier questions".`
 
 // One shell line on Windows (claude is a .cmd shim there), so the arguments carry no spaces; the prompt goes in on stdin.
@@ -43,10 +44,20 @@ const tablesText = (schema) => Object.entries(schema && typeof schema === 'objec
   .map(([t, cols]) => `${clip(t, 60)}(${(Array.isArray(cols) ? cols : []).slice(0, 60).map(([c, k]) => `${clip(c, 60)} ${clip(k, 40)}`).join(', ')})`).join('\n')
 const notesText = (meanings) => Object.entries(meanings && typeof meanings === 'object' ? meanings : {}).slice(0, 40).map(([k, v]) => `${clip(k, 80)}: ${clip(v, 200)}`).join('\n')
 
-export function buildPrompt({ schema, meanings, analyticsSchema, analyticsMeanings, history, question }) {
+export function buildPrompt({ schema, meanings, analyticsSchema, analyticsMeanings, bigquery, history, question }) {
   const tables = tablesText(schema)
   const notes = notesText(meanings)
-  const analytics = analyticsSchema && Object.keys(analyticsSchema).length ? `\n\nAnalytics table (SQLite):\n${tablesText(analyticsSchema)}\n${notesText(analyticsMeanings)}` : ''
+  const live = bigquery && bigquery.table ? `
+
+BigQuery table (live, last ${Number(bigquery.window_days) || 60} days): ${clip(bigquery.table, 200)}
+${tablesText({ events: bigquery.columns })}
+${notesText(bigquery.meanings)}` : ''
+  const archive = analyticsSchema && Object.keys(analyticsSchema).length ? `
+
+Archive table (SQLite, older history, up to the last sync):
+${tablesText(analyticsSchema)}
+${notesText(analyticsMeanings)}` : ''
+  const analytics = live + archive
   const earlier = (Array.isArray(history) ? history : []).slice(-20).map((h, i) => `${i + 1}. ${clip(h?.question, 500)} -> ${clip(JSON.stringify(h?.plan ?? {}), 1500)}`).join('\n')
   return `${INSTRUCTIONS}\n\nTables:\n${tables}\n\nColumn meanings:\n${notes}${analytics}\n\nEarlier questions:\n${earlier || '(none)'}\n\nQuestion: ${clip(question, 1000)}\n`.slice(0, MAX_PROMPT)
 }

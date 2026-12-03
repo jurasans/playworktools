@@ -118,7 +118,7 @@ body.ask-half .side.r{display:none}
 <aside id="askPanel" hidden>
   <div class="askhead">
     <button id="askDrawerBtn" class="ghost" title="Chats">☰ Chats</button><b>Ask</b>
-    <span id="askData" class="dim" style="font-size:.8rem"></span><button id="askSync" class="ghost" title="Copy the newest Firebase analytics export to this PC">Sync now</button>
+    <span id="askData" class="dim" style="font-size:.8rem"></span><button id="askSync" class="ghost" title="Copy the newest Firebase export into the local archive">Sync now</button>
     <span id="askSizeBtns"></span>
   </div>
   <div class="askbody">
@@ -589,9 +589,11 @@ async function syncNow() {
 }
 function drawData() {
   const d = ASK.data
-  $('askData').textContent = ASK.syncing ? 'syncing analytics…' : !d ? '' : d.set_up ? `Analytics data up to ${d.data_up_to || 'unknown'}` : 'Analytics: not set up yet'
+  $('askData').textContent = ASK.syncing ? 'syncing archive…' : !d ? '' : !d.set_up ? (d.configured ? 'Analytics: live from BigQuery, archive empty' : 'Analytics: not set up yet')
+    : `Analytics: live from BigQuery; archive up to ${d.data_up_to || 'unknown'}${d.stale ? ` — last sync ${d.sync_age_days == null ? 'unknown' : d.sync_age_days + ' days ago'}: sync now, days may be lost` : ''}`
+  $('askData').style.color = d && d.stale ? '#b45309' : ''
   $('askSync').disabled = !!ASK.syncing || !!ASK.offline
-  $('askSync').title = ASK.offline || 'Copy the newest Firebase analytics export to this PC'
+  $('askSync').title = ASK.offline || 'Copy the newest Firebase export into the local archive'
 }
 const askApi = (op, extra) => api('/api/manage/run', { env: ASK.env, op, ...extra })
 async function checkRunner() {
@@ -705,7 +707,7 @@ function drawChat() {
     box.append(el('div', { className: 'row' }, el('b', {}, ASK.session.title), el('span', { style: 'flex:1' }),
       el('button', { className: 'ghost', on: { click: exportSession } }, 'Export as Markdown')))
     for (const t of ASK.session.turns) box.append(drawTurn(t))
-  } else box.append(el('p', { className: 'dim' }, 'Ask about balls, licences, customers or users per ball, about register traffic and errors, or about app usage from the local analytics copy (consenting users only). Read-only: nothing is changed. To word the answer, Claude gets the asked columns of the result, at most 50 rows, with user_id and device_id masked; the rest stays on this PC.'))
+  } else box.append(el('p', { className: 'dim' }, 'Ask about balls, licences, customers or users per ball, about register traffic and errors, or about app usage from the Firebase export in BigQuery, with the local archive for older history (consenting users only). Read-only: nothing is changed. To word the answer, Claude gets the asked columns of the result, at most 50 rows, with user_id and device_id masked; the rest stays on this PC.'))
   if (ASK.busy) box.append(loading('working…'))
   box.scrollTop = box.scrollHeight
 }

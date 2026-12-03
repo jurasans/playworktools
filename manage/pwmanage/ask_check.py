@@ -33,7 +33,7 @@ def _scan(sql: str):
             if depth:
                 raise UserError("unterminated comment")
             clean.append(" "), masked.append(" ")
-        elif c in "'\"":
+        elif c in "'\"`":
             j = i + 1
             while True:
                 if j >= n:

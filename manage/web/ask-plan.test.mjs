@@ -36,10 +36,16 @@ test('the answer prompt carries at most 50 rows and answer mode returns text or 
   assert.ok((await planQuestion({ mode: 'answer', question: 'q' }, async () => null)).error)
 })
 
-test('the analytics table is offered to the planner only when the local export exists', () => {
-  const withIt = buildPrompt({ analyticsSchema: { events: [['event_name', 'TEXT']] }, analyticsMeanings: { 'events.params': 'JSON' }, question: 'q' })
-  assert.match(withIt, /Analytics table \(SQLite\):\nevents\(event_name TEXT\)/)
-  assert.match(withIt, /"source":"analytics"/)
-  assert.doesNotMatch(buildPrompt({ question: 'q' }), /Analytics table \(SQLite\)/)
+test('BigQuery and the archive are offered to the planner only when they exist, BigQuery as the default', () => {
+  const bigquery = { table: '`p.d.events_*`', columns: [['event_name', 'STRING']], meanings: { table: 'filter _TABLE_SUFFIX' }, window_days: 60 }
+  const both = buildPrompt({ bigquery, analyticsSchema: { events: [['event_name', 'TEXT']] }, analyticsMeanings: { 'events.params': 'JSON' }, question: 'q' })
+  assert.match(both, /BigQuery table \(live, last 60 days\): `p\.d\.events_\*`\nevents\(event_name STRING\)/)
+  assert.match(both, /Archive table \(SQLite, older history, up to the last sync\):\nevents\(event_name TEXT\)/)
+  assert.match(both, /"store":"bigquery"[^\n]*default when the question names no period/)
+  assert.match(both, /"store":"archive"[^\n]*further than 60 days/)
+  const live = buildPrompt({ bigquery, question: 'q' })
+  assert.match(live, /BigQuery table \(live/)
+  assert.doesNotMatch(live, /Archive table/)
+  assert.doesNotMatch(buildPrompt({ question: 'q' }), /BigQuery table \(live|Archive table/)
   assert.match(buildPrompt({ question: 'q' }), /Analytics export not set up yet/)
 })
