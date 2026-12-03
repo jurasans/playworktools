@@ -135,8 +135,13 @@ function save({ lines, eol }, dryRun) {
   if (!text.trim()) throw new Error('refusing to write an empty stub registry')
   const tmp = SPEC + '.tmp-' + process.pid
   writeFileSync(tmp, text, 'utf8')
-  renameSync(tmp, SPEC)
-  return true
+  // Windows refuses the swap while another process has the registry open (spec-web reading it), so wait it out briefly.
+  for (let attempt = 1; ; attempt++) {
+    try { renameSync(tmp, SPEC); return true } catch (e) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || attempt >= 20) { rmSync(tmp, { force: true }); throw e }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
+  }
 }
 
 // ── Parse ────────────────────────────────────────────────────────────────────
@@ -2029,7 +2034,7 @@ async function cmdEdit(doc, parsed, args, flags) {
   if (!fields.includes(field)) die(`unknown field "${field}" (expected: ${fields.join(', ')})`)
   const b = getBlock(parsed, id)
   if (field === 'title' && text.includes('|')) die('a title cannot contain "|" (it would break the index table row)')
-  await requireHumanAuth('edit', id, flags)
+  if (!flags.authorized) await requireHumanAuth('edit', id, flags)
 
   if (field === 'title') {
     doc.lines[b.start] = doc.lines[b.start].replace(/^(#+ (?:SUB-)?STUB:\s*\S+\s*[—–-]\s*).*$/, (_, head) => head + text)
@@ -2062,6 +2067,27 @@ async function cmdEdit(doc, parsed, args, flags) {
   console.log(green(`✓ ${id}: ${field} updated`))
   if (save(doc, flags.dryRun)) console.log(dim('  SPEC_STUBS.md updated'))
   else console.log(yellow('  --dry-run: not written'))
+}
+
+/**
+ * `fold-notes <id> <file>` — replace the change description with the file's text and drop the completion notes.
+ * One authorized step, so the notes are never deleted without the description that absorbs them.
+ */
+async function cmdFoldNotes(doc, parsed, [id, file], flags) {
+  if (!id || !file) die('usage: fold-notes <id> <description.txt>')
+  const cn = completionNotes(doc.lines, getBlock(parsed, id))
+  if (cn.start < 0) die(`${id} has no completion notes`)
+  const text = toSingleLine(readFileSync(file, 'utf8').replace(/^﻿/, ''))
+  if (!text) die(`${file} is empty`)
+  await requireHumanAuth('fold-notes', id, flags)
+
+  let from = cn.start
+  const to = cn.items.length ? cn.items[cn.items.length - 1].line : cn.start
+  while (from > 0 && doc.lines[from - 1].trim() === '') from--
+  doc.lines.splice(from, to - from + 1)
+  const p = parse(doc.lines)
+  await cmdEdit(doc, p, [id, 'change', text], { ...flags, authorized: true })
+  console.log(green(`✓ ${id}: ${cn.items.length} completion note(s) folded into the change description`))
 }
 
 /**
@@ -2135,6 +2161,7 @@ ${bold('spec')} — SPEC_STUBS.md stub registry CLI
   ${cyan('answer')} <id> <n> <text>   record an answer          [--force to overwrite]
   ${cyan('note')} <id> <text>         append a completion note (separate from Q/A — use on finishing a stub)
   ${cyan('edit')} <id> <field> <text> rewrite title|section|priority|look|change|loc|tests  (human-authorized)
+  ${cyan('fold-notes')} <id> <file>   set the change description from a file and drop the completion notes  (human-authorized)
   ${cyan('remove')} <id>              delete a stub; deferred/delay only without --force  (human-authorized)
   ${cyan('depends')} <id> <on...>     mark that <id> cannot start before the stubs it lists are done
   ${cyan('undepends')} <id> <on...>   drop a dependency (or --all)
@@ -2223,7 +2250,7 @@ const parsed = parse(doc.lines)
 
 // Stubs owned by a work item are read-only for people (docs/spec/spec-work-items.md): only a headless Claude run
 // or spec-web closing the work item may change them.
-const WRITES_BY_ID = new Set(['docs', 'answer', 'enable', 'defer', 'status', 'question', 'note', 'reopen', 'edit', 'remove', 'depends', 'undepends'])
+const WRITES_BY_ID = new Set(['docs', 'answer', 'enable', 'defer', 'status', 'question', 'note', 'reopen', 'edit', 'fold-notes', 'remove', 'depends', 'undepends'])
 if (WRITES_BY_ID.has(cmd) && args[0] && !MAY_EDIT_MANAGED) {
   const owner = parsed.blocks.get(args[0]) ?? parsed.blocks.get(parsed.subblocks.get(args[0])?.parentId)
   if (owner?.workItem) die(`${args[0]} is managed by ${owner.workItem} and is read-only for people. Change it through the work item in spec-web.`)
@@ -2254,6 +2281,7 @@ switch (cmd) {
   case 'defer':     if (!args[0]) die('usage: defer <id>'); setStatus(doc, parsed, args[0], 'deferred', flags); break
   case 'edit':      await cmdEdit(doc, parsed, args, flags); break
   case 'remove':    await cmdRemove(doc, parsed, args, flags); break
+  case 'fold-notes': await cmdFoldNotes(doc, parsed, args, flags); break
   case 'depends':   cmdDepends(doc, parsed, args, flags); break
   case 'undepends': cmdUndepends(doc, parsed, args, flags); break
   case 'deps':      cmdDeps(doc, parsed, args, flags); break

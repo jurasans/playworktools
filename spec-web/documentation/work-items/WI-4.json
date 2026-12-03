@@ -1,7 +1,7 @@
 {
   "id": "WI-4",
   "domain": "backend",
-  "status": "in-qa",
+  "status": "done",
   "title": "Manage tool: Ask side panel (natural-language read-only questions, chat sessions)",
   "createdBy": "ilia",
   "createdAt": "2026-12-02T08:17:26.213Z",
@@ -238,14 +238,20 @@
       "kind": "fix",
       "subject": "fix(WI-4): Ask runs read-only questions at once and folds the details under the answer (S-333, S-334)",
       "at": "2026-12-02T09:32:17.524Z"
+    },
+    {
+      "sha": "1020de73b3095cabf5289b0fc32ba6c296bad296",
+      "kind": "spec",
+      "subject": "spec(WI-4): Ask words the answer with Claude from a masked, capped result",
+      "at": "2026-12-02T09:50:16.545Z"
     }
   ],
   "runs": {
     "analyze": "run-20261202T082320-4d86",
     "respec": "run-20261202T084631-80f6",
-    "develop": "run-20261202T092850-3ce9"
+    "develop": "run-20261202T094702-8d25"
   },
-  "qaReport": "Rework: Ask now answers at once (no Run button), shows a sentence plus table and a folded 'How this was answered' panel. Tests: tools/manage pytest 193 pass, node --test routes and ask-plan 19 pass, npm run verify 703 pass. Build: not rebuilt (internal manage tool, no app change). Not verified: live browser look of the panel, live Claude planner, AWS/stage DB; restart spec-web container so the manage routes reload. Not done: Claude writing prose from rows (rows still never go to Claude, spec Open line).",
+  "qaReport": "Tests: manage pytest 195+2 pass, manage node tests 22 pass, npm run verify pass. Build: not rebuilt (tools/ is gitignored here; only the spec is committed). Not verified: a live Claude call and a real DSQL query (the answer wording and masking were tested with fakes only); restart the host-runner and spec-web so the new answer mode loads. Note: the tools/manage code changes are uncommitted because /tools/ is in .gitignore.",
   "log": [
     {
       "at": "2026-12-02T08:17:26.215Z",
@@ -354,22 +360,44 @@
     {
       "at": "2026-12-02T09:33:44.228Z",
       "text": "The work is finished, waiting for QA"
+    },
+    {
+      "at": "2026-12-02T09:46:58.880Z",
+      "text": "ilia sent it back: The answer must be a natural-language reply, not a raw table. Two fixes. (1) The planning prompt must tell Claude to select only the columns the question needs (for \"balls that start with 2 in their macid\" that is the MAC and what was asked, never SELECT *). (2) After the query ru"
+    },
+    {
+      "at": "2026-12-02T09:47:02.676Z",
+      "text": "ilia started the work (rework)"
+    },
+    {
+      "at": "2026-12-02T09:50:16.546Z",
+      "text": "commit 1020de7 (spec): spec(WI-4): Ask words the answer with Claude from a masked, capped result"
+    },
+    {
+      "at": "2026-12-02T09:51:04.715Z",
+      "text": "The work is finished, waiting for QA"
+    },
+    {
+      "at": "2026-12-02T20:07:02.332Z",
+      "text": "ilia confirmed it done"
     }
   ],
   "sentBack": {
     "by": "ilia",
-    "reason": "It asks me what to run as readonly queries and asks me interactively to run it in the chat. i just want a good formatted response instead. readonly is authorized always.it should comment what it ran in a folding out panel on the bottom of the natural langage response. a detail of which tools its ran and how to generate the response.",
-    "at": "2026-12-02T09:28:46.143Z"
+    "reason": "The answer must be a natural-language reply, not a raw table. Two fixes. (1) The planning prompt must tell Claude to select only the columns the question needs (for \"balls that start with 2 in their macid\" that is the MAC and what was asked, never SELECT *). (2) After the query runs, send its result back to Claude to write a short natural answer (for example \"3 balls start with 2: …\"), with the table folded below the answer next to \"How this was answered\". What Claude receives: only the asked columns, at most 50 rows, with user_id and device_id values masked; the rest of the rows stay on the PC. This replaces the earlier rule that result rows never go to Claude, so update the spec text everywhere it says that, change the panel's intro line (\"no rows are sent to Claude\") to say what is sent, and record in the audit line that a result was sent to Claude and how many rows. Keep read-only enforcement as it is.",
+    "at": "2026-12-02T09:46:58.880Z"
   },
   "lastError": null,
-  "runSummary": "- WI-4 — handed over to QA (S-331 to S-334 in-qa). The code is in the separate `tools/` git repo, so its four `feat(WI-4)` commits are there. The outer repo got `registry(WI-4)` and `chore(WI-4): hand over to QA`.\n- Built — the 5-minute watchdog trigger in the scheduled-task installer, the runner health pill and disabled buttons in spec-web, the Ask backend, and the Ask side panel in the manage page.\n- Checked — `npm run verify` passed (703 tests), `runner-status` vitest passed (4), and the manage `pytest` (193) and `node --test` (18) passed. The old manage tests needed a stubbed `pg8000` to import, and nothing was installed.\n- Not verified — the trigger on a real Task Scheduler, the runner pill and Ask panel in a browser, the `READ ONLY` transaction against live DSQL, and a real `claude` planning call.\n- Gaps — the spec's page check for disabled buttons was not written. The Manage routes themselves don't refuse while the runner is offline; only the Manage tab is disabled.\n- Needs a person — re-run `install-host-runner-task.ps1` on the PC for the new trigger, and try the pill and the Ask panel in a browser.\n- Left alone — the unrelated `S-324` status edit in `SPEC_STUBS.md` and the uncommitted `docs/spec/backend-and-feedback.md` change were never staged.\n- Answers used — Firebase analytics questions answer \"not available\"; unanswered Q2 to Q4 used their defaults.",
+  "runSummary": "- WI-4 rework — Ask now sends the query result to Claude and shows a short natural answer, with the table folded below it. The work item is back in QA with S-333 and S-334 re-submitted.\n- Code — the planning prompt selects only the needed columns, never `SELECT *`. After the query runs, Claude gets only the asked columns, at most 50 rows, with `user_id`/`device_id` values masked. It replies with a short natural answer. If Claude doesn't answe\n- Page and audit — the page shows the answer, then a \"Result table (N rows)\" fold next to \"How this was answered\". The intro line now says what is sent. The audit line records that a result went to Claude and how many rows (`sent_rows`), never the values.\n- Spec — I rewrote the \"never sent to Claude\" text everywhere it appeared in `docs/spec/backend-and-feedback.md`, committed as 1020de7. The final hand-over commit is 377dd20.\n- Checks — `npm run verify` passed. The manage tests passed too (195 Python, 22 Node), including new tests for the masking, the 50-row cap, the audit line and the answer flow. A live Claude call and a real database query were not run (fakes only).\n- Needs a person — `/tools/` is gitignored in this checkout, so the code changes under `tools/manage` are on disk but not committed; only the spec and registry are. Restart the host-runner and spec-web before trying it.\n- Left out of the commits — someone else's uncommitted edits in `SPEC_STUBS.md` (S-324 marked done) and the WI-5 analytics paragraph in the spec are still unstaged.",
   "rewriteStartedAt": "2026-12-02T08:46:31.585Z",
   "rewrittenBy": "ilia",
   "specReviewAt": "2026-12-02T08:50:58.599Z",
   "specApprovedAt": "2026-12-02T08:56:01.139Z",
   "specApprovedBy": "ilia",
   "specFeedback": null,
-  "workStartedAt": "2026-12-02T09:28:50.873Z",
+  "workStartedAt": "2026-12-02T09:47:02.676Z",
   "workedBy": "ilia",
-  "integratedAt": "2026-12-02T09:33:44.226Z"
+  "integratedAt": "2026-12-02T09:51:04.714Z",
+  "doneBy": "ilia",
+  "doneAt": "2026-12-02T20:07:02.332Z"
 }

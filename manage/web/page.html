@@ -37,6 +37,9 @@ td button,.row button{margin:.15rem .25rem}
 button{cursor:pointer;background:var(--accent);color:#fff;border-color:transparent}
 body.prod button{color:#000}
 button.ghost{background:transparent;color:inherit;border-color:var(--line)}
+/* See-through buttons take the surrounding text colour: prod's black label (meant for yellow buttons) was unreadable on dark red. */
+body.prod button.ghost,body.prod .tabs button:not(.on){color:inherit;background:#ffffff24;border-color:#ffb3b3}
+body.prod .dlg button.ghost{background:transparent;border-color:#b71c1c}
 button:disabled{opacity:.5;cursor:not-allowed}
 table{border-collapse:collapse;width:100%}
 th,td{border-bottom:1px solid var(--line);padding:.35rem .4rem;text-align:left;vertical-align:top}
@@ -66,13 +69,18 @@ body.prod .spin{filter:drop-shadow(0 0 8px #ff1744)}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 label{display:block;margin:.4rem 0 .1rem;font-size:.85rem}
 /* Ask side panel (WI-4): minimized edge tab, half or full; the manage page stays usable beside it */
-#askTab{position:fixed;right:0;top:40%;z-index:8;writing-mode:vertical-rl;border-radius:10px 0 0 10px;margin:0;padding:.8rem .45rem;font-weight:700}
+#askTab{position:fixed;right:0;top:30%;z-index:8;writing-mode:vertical-rl;border-radius:16px 0 0 16px;margin:0;padding:1.8rem .9rem;font-size:1.5rem;font-weight:800;letter-spacing:.06em;border:3px solid #fff;border-right:0;box-shadow:-4px 4px 16px #0008}
+#askTab:hover{padding-right:1.3rem}
+body.prod #askTab{border-color:#000}
+@media(max-width:700px){#askTab{top:auto;bottom:5rem;font-size:1.2rem;padding:1.1rem .65rem}}
 #askPanel{position:fixed;top:0;right:0;bottom:0;width:50vw;z-index:8;display:flex;flex-direction:column;background:var(--panel);backdrop-filter:blur(6px);border-left:3px solid var(--line);color:var(--ink)}
 body.prod #askPanel{background:#3a0000f2}
 #askPanel.full{left:0;width:auto;border-left:0}
 #askPanel[hidden],#askTab[hidden]{display:none}
 body.ask-half main{max-width:none;width:50vw;margin:0;padding-right:1rem}
 body.ask-half .side.r{display:none}
+/* The banner sits outside main: without this it centres on the whole window and the half panel covers the environment warning. */
+body.ask-half .banner{margin-left:4.2rem;margin-right:0;max-width:calc(50vw - 5.5rem)}
 .askhead{display:flex;gap:.4rem;align-items:center;padding:.4rem .6rem;border-bottom:1px solid var(--line)}
 .askhead b{flex:1}
 .askbody{flex:1;min-height:0;display:flex;position:relative}
@@ -114,7 +122,7 @@ body.ask-half .side.r{display:none}
     <div class="card" id="pendingcard"><b>Pending changes</b> <span id="count" class="dim"></span><div id="pending"></div><div class="row"><button id="review" disabled>Review &amp; apply…</button><button id="clear" class="ghost">Discard all</button></div></div>
   </div>
 </main>
-<button id="askTab" hidden>Ask</button>
+<button id="askTab" hidden>💬 Ask a question</button>
 <aside id="askPanel" hidden>
   <div class="askhead">
     <button id="askDrawerBtn" class="ghost" title="Chats">☰ Chats</button><b>Ask</b>

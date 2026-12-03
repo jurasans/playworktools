@@ -1,6 +1,6 @@
 {
   "state": "ready",
-  "note": "- WI-3 — app side built and handed to QA; last commit is 183d9ce on 11.11.26-sprint (nothing pushed).\n- Built — the licence service now speaks API v3 and reports the tablet's user count (S-326). The New User flow asks the server first on MyPlayBall and Basic balls (S-327). A trainer delete reports the lower count, or keeps it for the next server call when offl\n- Behaviour — a limit refusal is only a 403 with the error text \"user limit reached\". Premium balls never call the server. The Guest user is not counted.\n- Also changed — two new strings in every language, two new `button_tap` ids, and the English `signing-in` article. The translation worker updated the other ten languages.\n- Checked — `npm run verify` passes (684 tests), the login e2e spec passes (15 tests), the web-dev build is ok and the debug APK is published.\n- Flaky test — `assetManifest.test.ts` failed once when run in parallel with the e2e spec, then passed on a re-run.\n- Not verified — the refusal and offline prompts and the offline-delete report have not been tried on a device or against stage. The dev build skips the licence API and the repo has no component tests, so only the service logic is unit-tested.\n- Blocked — the backend side, S-21 (v3 routes, migration 003, enforcement switch), is a `[Backend]` tracking ticket and stays deferred. It needs the backend repo and the owner's go-ahead for any AWS step, so the app cannot be tried end to end against v3 yet.\n- Needs a person — QA on stage once S-21 is built and deployed, then confirm the work item in spec-web.",
+  "note": "WI-5 in QA",
   "checklist": null,
-  "updatedAt": "2026-11-16T06:44:08.427Z"
+  "updatedAt": "2026-12-03T07:27:42.007Z"
 }

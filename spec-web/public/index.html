@@ -2135,6 +2135,8 @@ function workActions(w, d) {
   const post = async (action, body = {}) => {
     const r = await postJson('/api/work/' + w.id + '/' + action, { ...body, domain: DOMAIN })
     if (!r.ok) { wmsg(r, 'That did not work'); return false }
+    const stuck = r.d && r.d.stubsFailed
+    if (stuck && stuck.length) alert('The work item is done, but these tickets could not be marked done and still show in QA: ' + stuck.join(', '))
     await loadWork(); loadFinishStubsState(); return true
   }
   if (w.status === 'collected') bar.appendChild(wbtn(w.lastError ? 'Analyze again' : 'Analyze', 'agent-implement', () => post('analyze'), true))

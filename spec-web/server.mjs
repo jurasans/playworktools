@@ -2649,12 +2649,14 @@ const server = createServer(async (req, res) => {
           const wi = work.get(id)
           const done = work.confirmDone(id, by)
           // The stubs were managed by Claude all along; closing the work item is what finally marks them done.
-          const moved = []
+          const moved = [], failed = []
           for (const sid of done.stubIds) {
             const r = await spec(['status', sid, 'done', '--force'], wi.domain, { PLAYWORK_ACTOR: 'system' })
-            if (r.ok) moved.push(sid)
+            if (r.ok) { moved.push(sid); continue }
+            // A silent failure left stubs in QA under a finished work item, with nothing saying why.
+            failed.push(sid); console.error(`[work] ${id}: could not mark ${sid} done: ${(r.stderr || r.stdout).slice(0, 500)}`)
           }
-          return json(res, 200, { ok: true, item: done, stubsDone: moved })
+          return json(res, 200, { ok: true, item: done, stubsDone: moved, stubsFailed: failed })
         }
         if (action === 'sendback') {
           const wi = work.sendBack(id, b?.reason, by)

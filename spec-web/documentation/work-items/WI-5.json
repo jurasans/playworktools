@@ -1,7 +1,7 @@
 {
   "id": "WI-5",
   "domain": "backend",
-  "status": "in-qa",
+  "status": "done",
   "title": "Ask: local analytics source (BigQuery sandbox export)",
   "createdBy": "ilia",
   "createdAt": "2026-12-02T08:56:33.345Z",
@@ -161,14 +161,26 @@
       "kind": "feature",
       "subject": "feat(WI-5): Sync now, host-runner sync route and daily task (S-336)",
       "at": "2026-12-02T20:12:21.446Z"
+    },
+    {
+      "sha": "f44bd0f650173b8667c061f1e97f27e38a8e3702",
+      "kind": "spec",
+      "subject": "spec(WI-5): Ask queries BigQuery directly, the local file becomes an archive",
+      "at": "2026-12-03T07:27:16.372Z"
+    },
+    {
+      "sha": "406e05f3b8aaebb0f7bceed9ca8fbcb2ecc38608",
+      "kind": "fix",
+      "subject": "fix(WI-5): Ask queries BigQuery directly, the local file is an archive (S-335, S-336)",
+      "at": "2026-12-03T07:27:35.782Z"
     }
   ],
   "runs": {
     "analyze": "run-20261202T085736-1053",
     "respec": "run-20261202T200239-0c7c",
-    "develop": "run-20261202T200633-9c1d"
+    "develop": "run-20261203T072015-4205"
   },
-  "qaReport": "Tests: tools/manage pytest 210 pass (14 new in test_analytics.py), node --test routes.test.mjs + ask-plan.test.mjs 26 pass, npm run verify 703 pass. Build: none (manage tool, no app change). Not verified: real BigQuery sync (needs the Firebase to BigQuery link, config.json and gcloud auth application-default login), the Playwork analytics sync scheduled task on the PC (install-analytics-sync-task.ps1), the page buttons in a browser, and the open facts (sandbox expiry, Spark plan, 1M events cap).",
+  "qaReport": "Tests: tools/manage pytest 226 pass; web node --test 26 pass; npm run verify pass (703 vitest). Build: none (backend work item, manage tool only). Not verified: a real BigQuery query and dry run, the gcloud ADC login, the Firebase-to-BigQuery link and first delivered day, the sync against a real dataset; the backend repo is untouched.",
   "log": [
     {
       "at": "2026-12-02T08:56:33.347Z",
@@ -253,18 +265,48 @@
     {
       "at": "2026-12-02T20:14:08.028Z",
       "text": "The work is finished, waiting for QA"
+    },
+    {
+      "at": "2026-12-03T07:18:07.397Z",
+      "text": "ilia sent it back: Analytics questions in Ask should query BigQuery directly, and the local SQLite file becomes an archive for older history.\n\nWhich source. Use BigQuery (smart-playball-6882528.analytics_381264698.events_*, from config.json) for anything within the last 60 days, which is the default when the question gives no period. Use the local archive only when the question reaches further back than 60 days; the archive holds recent days too, up to the last sync. No joins across the two. Claude's plan names the source and gets that source's schema and SQL dialect, including how to read the nested event_params.\n\nRead-only and cost, for BigQuery. Every statement passes the existing statement check, then a BigQuery dry run: refuse anything whose statement type is not SELECT, or that references any table outside that one dataset. Run it with maximum_bytes_billed of 1 GB and the existing time limit and row cap. Use the owner's application default credentials; no key file.\n\nRows to Claude. The same rules as the other sources: only the asked columns, at most 50 rows, user_id and device_id values masked.\n\nArchive. The nightly sync and Sync now stay, only to keep history past the 60-day table expiry. A sync that was missed catches up on every day BigQuery still has. Put the ball MAC in its own column and index it with event date and event name. Warn in Ask if the last successful sync is older than 30 days, because days are at risk of being lost. No automatic refresh before answering.\n\nMessages. When the dataset or its tables do not exist yet, in both Ask and Sync now, say that the export is linked and Google has not delivered the first day yet (it can take about a day), never the raw Google error. Ask must answer analytics questions from BigQuery even if no archive file exists yet.\n\nVisible. \"How this was answered\" shows which source ran, the statement, the bytes processed for BigQuery, and \"data up to <date>\".\n\nUpdate the spec, the manage README and the tests to match, and remove the text that says analytics questions run only on the local copy. No live BigQuery or Claude calls in tests."
+    },
+    {
+      "at": "2026-12-03T07:20:15.138Z",
+      "text": "ilia started the work (rework)"
+    },
+    {
+      "at": "2026-12-03T07:27:16.373Z",
+      "text": "commit f44bd0f (spec): spec(WI-5): Ask queries BigQuery directly, the local file becomes an archive"
+    },
+    {
+      "at": "2026-12-03T07:27:35.783Z",
+      "text": "commit 406e05f (fix): fix(WI-5): Ask queries BigQuery directly, the local file is an archive (S-335, S-336)"
+    },
+    {
+      "at": "2026-12-03T07:27:41.913Z",
+      "text": "The work is finished, waiting for QA"
+    },
+    {
+      "at": "2026-12-03T07:28:56.245Z",
+      "text": "ilia confirmed it done"
     }
   ],
-  "sentBack": null,
+  "sentBack": {
+    "by": "ilia",
+    "reason": "Analytics questions in Ask should query BigQuery directly, and the local SQLite file becomes an archive for older history.\n\nWhich source. Use BigQuery (smart-playball-6882528.analytics_381264698.events_*, from config.json) for anything within the last 60 days, which is the default when the question gives no period. Use the local archive only when the question reaches further back than 60 days; the archive holds recent days too, up to the last sync. No joins across the two. Claude's plan names the source and gets that source's schema and SQL dialect, including how to read the nested event_params.\n\nRead-only and cost, for BigQuery. Every statement passes the existing statement check, then a BigQuery dry run: refuse anything whose statement type is not SELECT, or that references any table outside that one dataset. Run it with maximum_bytes_billed of 1 GB and the existing time limit and row cap. Use the owner's application default credentials; no key file.\n\nRows to Claude. The same rules as the other sources: only the asked columns, at most 50 rows, user_id and device_id values masked.\n\nArchive. The nightly sync and Sync now stay, only to keep history past the 60-day table expiry. A sync that was missed catches up on every day BigQuery still has. Put the ball MAC in its own column and index it with event date and event name. Warn in Ask if the last successful sync is older than 30 days, because days are at risk of being lost. No automatic refresh before answering.\n\nMessages. When the dataset or its tables do not exist yet, in both Ask and Sync now, say that the export is linked and Google has not delivered the first day yet (it can take about a day), never the raw Google error. Ask must answer analytics questions from BigQuery even if no archive file exists yet.\n\nVisible. \"How this was answered\" shows which source ran, the statement, the bytes processed for BigQuery, and \"data up to <date>\".\n\nUpdate the spec, the manage README and the tests to match, and remove the text that says analytics questions run only on the local copy. No live BigQuery or Claude calls in tests.",
+    "at": "2026-12-03T07:18:07.397Z"
+  },
   "lastError": null,
-  "runSummary": "- **WI-5 respec** — Rewrote Ask's third source (`docs/spec/backend-and-feedback.md`) from \"Firebase analytics: not available\" to the full local-export design: BigQuery sandbox link, `tools/manage/analytics_sync.py`, SQLite file, daily + Sync-now via the host-r\n- **Conflict found and fixed** — the pasted text still said SQL is shown *before* running, but the WI-4 rework already changed sources (1)/(2) to shown-after; aligned analytics to match.\n- **Sibling sweep** — added `{source: \"analytics\", sql}` to the Engine plan-type list, a sync line to the Ask Audit bullet, analytics test coverage to the Ask Tests bullet, a sibling scheduled-task entry in `spec-web-agent-runs.md`, and Sync now / the analytic\n- **Not touched** — SPEC_STUBS.md had an unrelated pending change (S-324 marked done by someone else); left unstaged.\n- **Committed** — one `spec(WI-5): ...` commit (`6983d81`), recorded via `work.mjs commit`, then `work.mjs spec-ready WI-5` — the work item now waits for the person to review the rewritten spec text.\n- **Next** — nothing built yet; no ticket exists. Once the owner confirms the spec, a `develop` run plans stubs and builds it.",
+  "runSummary": "- **WI-5 rework** — Ask now queries BigQuery directly for the last 60 days (the default). The local SQLite file is an archive, used only for older history, and the two are never joined.\n- **BigQuery safety** — Every statement passes the existing check, then a dry run (SELECT only, one dataset only). It runs with a 1 GB billed cap and the existing 15 s and 200-row limits. It uses your own gcloud login, with no key file.\n- **Archive** — `sensor_mac` is now its own column, indexed with event date and event name, and old files migrate on the next sync. The panel warns when the last sync is over 30 days old. A sync now catches up on every day BigQuery still has.\n- **Messages and display** — A missing dataset says Google has not delivered the first day yet, in both Ask and Sync now. BigQuery questions answer without an archive file. \"How this was answered\" shows the store, the statement, bytes processed and \"data up to\n- **Masking** — `user_pseudo_id` is now masked in the rows sent to Claude, alongside `user_id` and `device_id`.\n- **Bug fixed along the way** — The sync's resume day was off by one around DST (the old test had encoded the wrong value), so it now starts from the correct day.\n- **Checked** — pytest 226 passed, web node tests 26 passed, `npm run verify` passed (703 tests). No live BigQuery or Claude calls were made.\n- **Commits** — `f44bd0f` (spec) is in the outer repo. `406e05f` (fix) and `2524b51` (hand over) are in the nested `tools/` repo. `d30769c` (registry) is in the outer repo. `docs/history/spec-changes.md` and `WI-4.json` were already modified, so I left them al\n- **Needs a person** — A real BigQuery run, the gcloud login, and the Firebase-to-BigQuery link and first delivered day could not be verified here. S-335 and S-336 are in QA.",
   "rewriteStartedAt": "2026-12-02T20:02:39.545Z",
   "rewrittenBy": "ilia",
   "specReviewAt": "2026-12-02T20:06:01.620Z",
   "specApprovedAt": "2026-12-02T20:06:28.125Z",
   "specApprovedBy": "ilia",
   "specFeedback": null,
-  "workStartedAt": "2026-12-02T20:06:33.136Z",
+  "workStartedAt": "2026-12-03T07:20:15.138Z",
   "workedBy": "ilia",
-  "integratedAt": "2026-12-02T20:14:08.026Z"
+  "integratedAt": "2026-12-03T07:27:41.912Z",
+  "doneBy": "ilia",
+  "doneAt": "2026-12-03T07:28:56.245Z"
 }
