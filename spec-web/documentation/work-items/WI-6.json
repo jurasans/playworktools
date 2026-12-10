@@ -1,0 +1,1848 @@
+{
+  "id": "WI-6",
+  "domain": "app",
+  "status": "working",
+  "title": "Crane Claw",
+  "createdBy": "Tomer",
+  "createdAt": "2026-12-10T15:04:16.917Z",
+  "changes": [
+    {
+      "doc": "spec/games",
+      "title": "Games, rotation HUD, sensor mode",
+      "by": [
+        "Tomer"
+      ],
+      "hunks": [
+        {
+          "aStart": 445,
+          "bStart": 445,
+          "lines": [
+            {
+              "t": " ",
+              "s": "- **Verified:** unit tests for `recordPattern` (clean segmentation, dwell-time debounce, no spurious release steps), `generatePattern`, `patternLengthForLevel`, `scorePattern` (identical copy = 100%, a timing offset inside the window still scores high, wrong direction/weak force score low, a missing step scores 0) and `symmetryScore` (`constants.test.ts`), `tsc -b`, the full unit suite. **Not verified, deliberately no dedicated e2e spec:** no single-ball game in this registry (Asteroid through Space Chase) has its own e2e spec file — only two-ball games do (`tug-of-war.spec.ts`, `team-rocket.spec.ts`, `spacechase.spec.ts` is the one exception, pre-dating this convention) — so Mirror Match follows the single-ball convention instead of the stub's own literal \"e2e with a mock sensor through one record-then-copy round\" suggestion. Not verified on a real PLAYBALL (same caveat as every other rotation/pressure game); the shared-scale pressure deviation above is a real behavioural difference from A6's literal wording, not yet re-confirmed with a person."
+            },
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "# Crane Claw"
+            },
+            {
+              "t": "+",
+              "s": "  "
+            },
+            {
+              "t": "+",
+              "s": "**Game ID:** `craneclaw`  "
+            },
+            {
+              "t": "+",
+              "s": "**Category:** Games  "
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Follow the existing architecture and reuse shared components wherever possible."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 1. Game Concept and Controls"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Crane Claw is a top-down arcade-style game implemented using the existing 2D game engine, with **2.5D visual artwork**."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The player controls a crane claw using two simultaneous PLAYBALL inputs:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- **Tilt / Rolling:** Moves the claw freely across the playfield in all directions, including diagonals and full 360° movement."
+            },
+            {
+              "t": "+",
+              "s": "- **Squeeze / Pressure:** Closes the claw and allows it to pick up and carry prizes."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The objective is to pick up prizes and deliver them to a moving chute while maintaining the required force."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The game trains force generation, force endurance, force control, range of motion, motor coordination, and sustained dual-task performance."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "**The claw must only move in response to the player's tilt input. It must never move autonomously.**"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Sensor mapping"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- Reuse the existing sensor architecture and mapping from `src/utils/sensorMode.ts`, including `RotationAxisController` and `mapToGameAxes`."
+            },
+            {
+              "t": "+",
+              "s": "- Support both Table and Wall modes."
+            },
+            {
+              "t": "+",
+              "s": "- Use the existing calibration flow."
+            },
+            {
+              "t": "+",
+              "s": "- Use the existing pressure bar and Target Force marker."
+            },
+            {
+              "t": "+",
+              "s": "- Apply appropriate sensor filtering and dead zones to prevent unintended movement or activation."
+            },
+            {
+              "t": "+",
+              "s": "- Ensure diagonal movement is not faster than horizontal or vertical movement."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The game must use the existing entry flow of games such as Roll the Ball. Do not introduce a new game mode selection or modify the generic GameHost flow."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "**Game card mechanic label:** `לחיצה וגלגול`"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 2. Target Force and Claw Mechanics"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Target Force is a percentage of the patient's individual force assessment reference value, not an absolute force value."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Formula:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "`Target Force = Personal Assessment Reference Force × Target Force Percentage / 100`"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- Selectable range: **0–100%**."
+            },
+            {
+              "t": "+",
+              "s": "- Easy preset default: **20%**."
+            },
+            {
+              "t": "+",
+              "s": "- The other difficulty presets use progressively higher percentages."
+            },
+            {
+              "t": "+",
+              "s": "- The selected value remains fixed throughout the session and all stages."
+            },
+            {
+              "t": "+",
+              "s": "- Stage progression must never automatically increase Target Force."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Pickup"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "A prize is picked up only when:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "1. The claw is positioned over the prize."
+            },
+            {
+              "t": "+",
+              "s": "2. Pressure reaches or exceeds Target Force."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Passing over a prize without sufficient pressure does not pick it up. Squeezing when the claw is not over a prize does not pick anything up."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Carrying"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "When picked up, the prize hangs visually below the claw, appearing slightly elevated above the playfield."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The prize follows the claw's movement in all directions while pressure remains at or above Target Force."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Dropping — no Hold Tolerance"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "There is **no Hold Tolerance or grace period**."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Any pressure reading below Target Force immediately releases the prize."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "When a prize drops:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- It remains at the exact location where it fell."
+            },
+            {
+              "t": "+",
+              "s": "- It does not return to the original prize pile."
+            },
+            {
+              "t": "+",
+              "s": "- Apply a negative score."
+            },
+            {
+              "t": "+",
+              "s": "- Show a red floating negative-score bubble."
+            },
+            {
+              "t": "+",
+              "s": "- Play a distinct drop sound and show a clear drop animation."
+            },
+            {
+              "t": "+",
+              "s": "- The player must navigate back and pick up the prize again."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Every drop ends the current delivery attempt. Picking up the same prize again starts a new attempt."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "A delivery attempt that included one or more drops is considered failed, even if the player subsequently delivers the prize successfully."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Successful delivery"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "When the player reaches the chute while carrying a prize and maintaining Target Force:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- Deliver the prize automatically."
+            },
+            {
+              "t": "+",
+              "s": "- Remove it from the playfield."
+            },
+            {
+              "t": "+",
+              "s": "- Add the appropriate points."
+            },
+            {
+              "t": "+",
+              "s": "- Show a positive delivery animation and upward floating score bubble."
+            },
+            {
+              "t": "+",
+              "s": "- Play a positive delivery sound."
+            },
+            {
+              "t": "+",
+              "s": "- Update the total score and stage progress."
+            },
+            {
+              "t": "+",
+              "s": "- Move the chute to a new location."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 3. Playfield, Prizes and Chute"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The playfield is a fixed 2D area with a prize field, a player-controlled claw, and a delivery chute."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Prizes should be distributed across the playfield to require movement in different directions."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Maintain a suitable number of available prizes. After a successful delivery, generate a replacement at a valid location."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Dropped prizes remain where they fell and remain available for pickup."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Chute positioning"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "After every successful delivery, move the chute to a new location."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- Select positions from predefined valid target regions."
+            },
+            {
+              "t": "+",
+              "s": "- The new position must differ from the previous one."
+            },
+            {
+              "t": "+",
+              "s": "- Avoid positions too close to the claw or playfield boundaries."
+            },
+            {
+              "t": "+",
+              "s": "- Ensure all positions are reachable."
+            },
+            {
+              "t": "+",
+              "s": "- Maintain meaningful distance and directional variety between consecutive locations."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The **Chute Distance** setting controls the general distance of valid chute positions from the central playfield area."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 4. Stages and Difficulty Progression"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The game consists of a configurable number of stages."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- Number of stages: **1–10**, default **5**."
+            },
+            {
+              "t": "+",
+              "s": "- Each stage requires exactly **3 successful deliveries**."
+            },
+            {
+              "t": "+",
+              "s": "- Prizes per stage are fixed at **3** and are not configurable."
+            },
+            {
+              "t": "+",
+              "s": "- Drops do not advance stage progress."
+            },
+            {
+              "t": "+",
+              "s": "- A stage is completed only after three successful deliveries."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "After each completed stage, show a stage-completion animation and begin the next stage."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Difficulty increases progressively between stages through spatial challenges, such as more dispersed prizes and greater chute distances."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "**Target Force must remain unchanged throughout all stages.**"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Session Duration"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- Range: **1–15 minutes**."
+            },
+            {
+              "t": "+",
+              "s": "- Default: **5 minutes**."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The game ends when either the configured number of stages is completed or the session duration expires, whichever occurs first."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "If time expires during a stage, end the session cleanly and save the results. Incomplete deliveries do not count as successful."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 5. Trainer Settings and Difficulty Presets"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Add the following Crane Claw settings using the existing Trainer Settings architecture:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "| Setting | Range | Default |"
+            },
+            {
+              "t": "+",
+              "s": "|---|---:|---:|"
+            },
+            {
+              "t": "+",
+              "s": "| Target Force | 0–100% | 20% (Easy) |"
+            },
+            {
+              "t": "+",
+              "s": "| Number of Stages | 1–10 | 5 |"
+            },
+            {
+              "t": "+",
+              "s": "| Prizes per Stage | Fixed | 3 |"
+            },
+            {
+              "t": "+",
+              "s": "| Session Duration | 1–15 min | 5 min |"
+            },
+            {
+              "t": "+",
+              "s": "| Prize Size | 70–130% | 100% |"
+            },
+            {
+              "t": "+",
+              "s": "| Chute Distance | 20–80% | 50% |"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "**Prize Size** affects visual size and the corresponding pickup target size, but must not affect the required force."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "**Chute Distance** controls the spatial challenge of reaching the chute."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Difficulty presets"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Selecting a preset automatically populates its Trainer Settings. The therapist can manually adjust individual settings afterward."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The following are proposed initial preset values for implementation and tuning:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "| Setting | Easy | Medium | Hard | Sprint |"
+            },
+            {
+              "t": "+",
+              "s": "|---|---:|---:|---:|---:|"
+            },
+            {
+              "t": "+",
+              "s": "| Target Force | 20% | 35% | 50% | 65% |"
+            },
+            {
+              "t": "+",
+              "s": "| Number of Stages | 3 | 5 | 7 | 5 |"
+            },
+            {
+              "t": "+",
+              "s": "| Prizes per Stage | 3 | 3 | 3 | 3 |"
+            },
+            {
+              "t": "+",
+              "s": "| Session Duration | 10 min | 8 min | 7 min | 5 min |"
+            },
+            {
+              "t": "+",
+              "s": "| Prize Size | 120% | 100% | 85% | 85% |"
+            },
+            {
+              "t": "+",
+              "s": "| Chute Distance | 30% | 45% | 65% | 80% |"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Target Force is always a percentage of the patient's personal assessment reference."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Do not add:"
+            },
+            {
+              "t": "+",
+              "s": "- Claw Size."
+            },
+            {
+              "t": "+",
+              "s": "- Obstacle Density."
+            },
+            {
+              "t": "+",
+              "s": "- Force Endurance / Hold Duration slider."
+            },
+            {
+              "t": "+",
+              "s": "- Any Hold Tolerance setting."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Force endurance is trained naturally through the time required to carry a prize to the chute while maintaining Target Force. The duration depends on the movement path and the patient's movement speed."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 6. Scoring"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Use the following initial scoring values, subject to gameplay tuning:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "| Event | Points |"
+            },
+            {
+              "t": "+",
+              "s": "|---|---:|"
+            },
+            {
+              "t": "+",
+              "s": "| Small prize delivered | +50 |"
+            },
+            {
+              "t": "+",
+              "s": "| Medium prize delivered | +100 |"
+            },
+            {
+              "t": "+",
+              "s": "| Large prize delivered | +150 |"
+            },
+            {
+              "t": "+",
+              "s": "| Special prize delivered | +250 |"
+            },
+            {
+              "t": "+",
+              "s": "| Prize dropped | -50 |"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The scoring rules are identical across difficulty presets."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Do not reward speed directly."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Every drop applies the negative score and triggers the negative feedback described above."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Obstacles"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Obstacles are **not included in the initial release**. Do not implement obstacle collision mechanics or obstacle-related settings."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Obstacle collisions may be introduced in a future version, with negative scoring and feedback similar to prize drops."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 7. Game Results and Trainer Panel"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Add exactly five Crane Claw-specific metrics to the existing Game Results and Trainer Panel:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "1. **Success Rate (%)** — percentage of delivery attempts completed without any drops."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "   `Success Rate = Successful Delivery Attempts / Total Delivery Attempts × 100`"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "   A drop makes that attempt a failure, even if the prize is later delivered. A subsequent pickup starts a new attempt. Display N/A if no attempts occurred."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "2. **Successful Deliveries** — total number of prizes successfully delivered."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "3. **Dropped Prizes** — total number of drop events. Repeated drops of the same prize are counted separately."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "4. **Average Movement Range (%)** — average maximum 2D displacement from the pickup position across successful delivery attempts only."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "5. **Maximum Movement Range (%)** — maximum movement range recorded across all carrying attempts, including failed attempts."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "For both movement metrics, normalize the maximum displacement from the pickup position against the playfield diagonal:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "`Movement Range (%) = Maximum 2D Displacement From Pickup Position / Playfield Diagonal × 100`"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Average Movement Range includes successful attempts only. Maximum Movement Range includes every carrying attempt."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Display N/A when no relevant attempts exist."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "These metrics represent movement within the game space, not anatomical joint angles."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Suggested additive GameResult fields:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- `successRatePct`"
+            },
+            {
+              "t": "+",
+              "s": "- `successfulDeliveries`"
+            },
+            {
+              "t": "+",
+              "s": "- `droppedPrizes`"
+            },
+            {
+              "t": "+",
+              "s": "- `averageMovementRangePct`"
+            },
+            {
+              "t": "+",
+              "s": "- `maximumMovementRangePct`"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Continue saving and displaying all standard session metadata according to the existing application convention. Do not add any other game-specific performance metrics."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Do not add a new Progress Report chart in this implementation."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 8. Visual Design and Assets"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Use a colorful, polished arcade crane-machine aesthetic."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The game should be implemented as a 2D game with 2.5D artwork. Create depth through perspective, layered sprites, shadows, highlights, and object positioning. Do not introduce a 3D engine or 3D physics."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Backgrounds"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Create **10 distinct environmental backgrounds**, one for each stage."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- Change the background when a new stage begins."
+            },
+            {
+              "t": "+",
+              "s": "- Stage 1 uses background 1, Stage 2 uses background 2, and so on."
+            },
+            {
+              "t": "+",
+              "s": "- If a session has fewer than 10 stages, use only the corresponding first backgrounds."
+            },
+            {
+              "t": "+",
+              "s": "- Backgrounds are cosmetic only and must not change gameplay, sensor mapping, playfield dimensions, or HUD positions."
+            },
+            {
+              "t": "+",
+              "s": "- Keep the playable area and all interactive object coordinates consistent across all backgrounds."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Required graphic assets"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Generate multiple variations of each asset for review and selection before integration."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Required assets:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- 10 environmental backgrounds."
+            },
+            {
+              "t": "+",
+              "s": "- Main crane-machine frame and playfield artwork."
+            },
+            {
+              "t": "+",
+              "s": "- Crane claw: open, closed, and holding states."
+            },
+            {
+              "t": "+",
+              "s": "- Crane shadow."
+            },
+            {
+              "t": "+",
+              "s": "- At least 8–10 different colorful prizes (e.g. teddy bear, rabbit, ball, robot, toy car, star, gift, duck, alien)."
+            },
+            {
+              "t": "+",
+              "s": "- Prize shadows."
+            },
+            {
+              "t": "+",
+              "s": "- Delivery chute: idle and highlighted states."
+            },
+            {
+              "t": "+",
+              "s": "- Pickup, drop, successful delivery, stage-completion, and game-completion visual effects."
+            },
+            {
+              "t": "+",
+              "s": "- Positive and negative floating score feedback."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Reuse base sprites and code-driven animation where appropriate rather than creating unnecessary duplicate images."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "All assets must have consistent perspective, scale, lighting, and transparent backgrounds where appropriate. Keep the claw, carried prize, chute, and available prizes visually distinct."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Follow the existing Space Chase multi-variation asset-generation and selection workflow where possible. Do not integrate unreviewed final assets as the only available option."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 9. Sound and Music"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Required sound effects:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- Claw closing."
+            },
+            {
+              "t": "+",
+              "s": "- Successful pickup."
+            },
+            {
+              "t": "+",
+              "s": "- Prize drop."
+            },
+            {
+              "t": "+",
+              "s": "- Successful delivery."
+            },
+            {
+              "t": "+",
+              "s": "- Chute relocation."
+            },
+            {
+              "t": "+",
+              "s": "- Stage completion."
+            },
+            {
+              "t": "+",
+              "s": "- Game completion."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "The drop and delivery sounds must be clearly distinguishable."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Do not add a continuous carrying sound."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Add playful, light, energetic background arcade music that is not distracting. Generate several variations for review and selection; do not finalize a track before approval."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Reuse the existing audio infrastructure. Inspect `src/audio/index.ts`, `public/audio/music/`, and `assetManifest.test.ts`. Register the game music and update the relevant asset manifest and tests."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 10. Localization"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Use the existing localization infrastructure and conventions. Translate all new user-facing text into every language currently supported by the application. Do not hardcode user-facing strings."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "## 11. Technical Implementation and QA"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Inspect the existing implementations before coding:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- `src/games/rolltheball/`"
+            },
+            {
+              "t": "+",
+              "s": "- `src/games/registry.ts`"
+            },
+            {
+              "t": "+",
+              "s": "- `src/games/types.ts`"
+            },
+            {
+              "t": "+",
+              "s": "- `src/types/index.ts`"
+            },
+            {
+              "t": "+",
+              "s": "- `src/games/presets.ts`"
+            },
+            {
+              "t": "+",
+              "s": "- `src/utils/sensorMode.ts`"
+            },
+            {
+              "t": "+",
+              "s": "- Existing Trainer Settings and Game Results implementations"
+            },
+            {
+              "t": "+",
+              "s": "- Existing audio and asset-manifest infrastructure"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Register `craneclaw` in `GAME_REGISTRY` with `requiresCalibration: true` and the required pressure and movement sensor streams. Reuse existing sensor, calibration, GameHost, settings, preset, and results conventions. Avoid unrelated architectural changes."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "### Required tests"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Cover at least:"
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "- 2D movement in all directions, including diagonals, and playfield boundaries."
+            },
+            {
+              "t": "+",
+              "s": "- Table and Wall sensor mapping."
+            },
+            {
+              "t": "+",
+              "s": "- Simultaneous tilt and pressure input."
+            },
+            {
+              "t": "+",
+              "s": "- Pickup only when over a prize and at or above Target Force."
+            },
+            {
+              "t": "+",
+              "s": "- Immediate drop below Target Force, with no tolerance."
+            },
+            {
+              "t": "+",
+              "s": "- Dropped prize remains at its exact location and can be picked up again."
+            },
+            {
+              "t": "+",
+              "s": "- Delivery only when carrying a prize into the chute while maintaining Target Force."
+            },
+            {
+              "t": "+",
+              "s": "- Chute relocation and valid/reachable target positions."
+            },
+            {
+              "t": "+",
+              "s": "- Exactly three successful deliveries per stage."
+            },
+            {
+              "t": "+",
+              "s": "- Stage progression and session-duration termination."
+            },
+            {
+              "t": "+",
+              "s": "- Target Force calculation from personal assessment and consistency across stages."
+            },
+            {
+              "t": "+",
+              "s": "- Correct scoring and feedback."
+            },
+            {
+              "t": "+",
+              "s": "- Correct calculation and persistence of all five result metrics."
+            },
+            {
+              "t": "+",
+              "s": "- Trainer Panel display of the five metrics."
+            },
+            {
+              "t": "+",
+              "s": "- Required image, audio, music, and localization assets."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Add E2E coverage using mocked sensor data for the main gameplay flow, including pickup, carrying, dropping, re-pickup, delivery, stage progression, and results."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Validate movement and pressure behavior on real PLAYBALL hardware. Tune sensor filtering and movement response based on real-device testing."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "Run the existing project verification suite. Do not weaken existing tests or change behavior of other games."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "**Implementation principle:** Follow Space Chase and Roll the Ball conventions, make the smallest necessary architectural changes, and keep all game-specific behavior isolated within Crane Claw wherever possible."
+            },
+            {
+              "t": "+",
+              "s": ""
+            }
+          ]
+        }
+      ],
+      "added": 353,
+      "removed": 0
+    }
+  ],
+  "analysis": {
+    "summary": "Tomer added a full brief for a new single-ball game, Crane Claw (`craneclaw`): tilt moves a claw, a squeeze at or above Target Force picks up and carries a prize to a relocating chute, 3 deliveries per stage, with its own settings, presets, scoring, five result metrics, art, sounds and music. Nothing of it is built (S-262 is deferred), so every line is a change; it is pasted as a second H1 at the end of games.md and has to be reshaped and cross-referenced across trainer, sound, results, telemetry, sensor and core documents. One blocking point: the control model (how tilt moves the claw).",
+    "impact": [
+      {
+        "file": "docs/spec/games.md",
+        "sections": "new '## Crane Claw' section (house shape of Space Chase / Mirror Match)",
+        "why": "Registry: requiresCalibration true, streams { pressure, rotation } (the brief's 'movement stream' is rotation, as Roll the Ball), requiresStrengthTest default. Stage-based, so it is an exception to the score x1.5 / 30 s level rule. Card label לחיצה וגלגול is already produced by requiresCalibration (game_mechanics_squeeze_roll), no new string"
+      },
+      {
+        "file": "docs/spec/trainer.md",
+        "sections": "slider visibility table, Session Duration bullet (S-24), difficulty presets table",
+        "why": "Sibling Space Chase/Roll the Ball. Current Session Duration is 60-300 s for every game; Crane Claw is 60-900 s (presets 600/480/420/300 s). Squeeze Threshold is 0-80% today; Crane Claw is 0-100%, shown as Target Force and stored in squeezeThreshold. Reuse numberOfStages (1-10); new Prize Size 70-130% and Chute Distance 20-80%; Prizes per Stage is a fixed 3 with no control"
+      },
+      {
+        "file": "docs/spec/trainer.md",
+        "sections": "Game Results tab, Export Session Data (CSV) columns, PDF report export",
+        "why": "Sibling Space Chase / Memory Cards metrics: five Crane Claw metrics with N/A when no attempts, in the history row, CSV and PDF per the existing convention. No Progress Report chart"
+      },
+      {
+        "file": "docs/spec/data-auth-identity.md",
+        "sections": "GameResult model",
+        "why": "New fields successfulDeliveries, droppedPrizes, averageMovementRangePct, maximumMovementRangePct; successRatePct already exists (Memory Cards / Matching Game) and gets a Crane Claw definition; GameSettings gains prize size and chute distance"
+      },
+      {
+        "file": "docs/spec/sensor-architecture.md",
+        "sections": "streams declaration list (line 54)",
+        "why": "Add Crane Claw to the pressure + rotation games"
+      },
+      {
+        "file": "docs/spec/sound-music.md",
+        "sections": "music list, SFX table",
+        "why": "Sibling Space Chase: one craneclaw music loop and cues for claw close, pickup, drop, delivery, chute move, stage complete, game complete; candidates reviewed in spec-web Assets -> Audio; no carrying sound"
+      },
+      {
+        "file": "docs/spec/telemetry-crash-encryption.md",
+        "sections": "per-game analytics notes",
+        "why": "Proposed: no new event names; level_up on each completed stage, trainer_slider_change for the new sliders, existing game_started/completed/replayed carry the game name; no clinical metrics sent"
+      },
+      {
+        "file": "docs/spec/structure-and-build.md",
+        "sections": "src/games folder list",
+        "why": "Add craneclaw/ and where its generated art goes"
+      },
+      {
+        "file": "CLAUDE.md",
+        "sections": "Games",
+        "why": "'Nine single-ball games' becomes ten with Crane Claw (stage-based exception to the level rule)"
+      },
+      {
+        "file": "SPEC.md",
+        "sections": "11. Games",
+        "why": "Sibling Roll the Ball / Car Ride entries need a Crane Claw entry"
+      },
+      {
+        "file": "docs/manual/en/",
+        "sections": "work phase: new crane-claw.md; choosing-a-game, trainer-settings, trainer-game-results, sound-and-music, exporting-data",
+        "why": "English only; screenHelp.ts needs craneclaw -> crane-claw"
+      },
+      {
+        "file": "src/games/ (work phase)",
+        "sections": "registry, types (GameName, GameConfig, stats ref), presets, new craneclaw/, GameHost, useGameSession settings mapping, GameSettingsForm, HistoryTab, exportSessionsCsv, pdf/sections/gameResults, strings.csv, audio, e2e",
+        "why": "Wiring every sibling game has; mock-sensor e2e required by the brief; real-ball tuning cannot be done in a run"
+      }
+    ],
+    "conflicts": [
+      "The next-version meeting notes (docs/meetings/next-version/README.md and 02-claw-crane.patch, never applied to the spec) decided an isometric side view (top-down rejected), a swinging carried item, and releasing the squeeze to drop at the chute; the brief says top-down, no swing, automatic delivery while still squeezing (see question)",
+      "S-262 (deferred) asks for hold tolerance, heavier prizes needing more force, moving obstacles, claw size slider, speed bonus and game over by drops; the brief rules all of these out. Its open questions are superseded; a person should close S-262 once WI-6 tickets exist",
+      "trainer.md: Session Duration is 1-5 min for every game; the brief needs 1-15 min for Crane Claw (a per-game exception)",
+      "CLAUDE.md Games: levels are score target x1.5 and at least 30 s; Crane Claw uses 3 deliveries per stage",
+      "The brief's settings 'Default' column (5 stages, 5 min, chute 50%) differs from its own Easy preset (3 stages, 10 min, chute 30%, prize 120%), and new users load Easy (S-37)",
+      "tests-and-gating.md line 24 says the squeeze threshold defaults to 50% of the test max and a new test resets it; no code does this today. If it were true it would contradict the brief's fixed 20% Target Force",
+      "Repository history: commits tagged WI-6 already exist for the PDF export (858d6da to 096be44, S-340/S-341), but work-items/WI-6.json is now Crane Claw, so '(WI-6)' commit subjects will be ambiguous"
+    ],
+    "codeGaps": [
+      "No craneclaw game, GameName, config fields, stats ref or result fields",
+      "GameSettingsForm caps duration at 300 s and threshold at 80% outside Space Chase and two-ball normalized",
+      "Roll the Ball maps tilt to cursor position and drifts back to centre in the dead zone; that cannot be reused as is because the claw must never move by itself",
+      "HistoryTab, CSV and PDF print successRatePct generically; Crane Claw needs its five metrics and N/A states",
+      "The spec-web Images tab and art/promote scripts are hard-wired to spacechase (images-lib.mjs, spacechase-*.mjs); they must be generalised before craneclaw art (10 backgrounds, claw states, 8-10 prizes, chute, shadows, effects) can be reviewed",
+      "assetManifest.test.ts requires a music file per registry game and a file per sound name, so a person's audio pick (or a temporary allowlist) is needed; art and audio selection are human steps in the work phase"
+    ],
+    "moves": [
+      {
+        "from": "docs/spec/games.md, end of file",
+        "to": "docs/spec/games.md, '## Crane Claw' after Mirror Match, in the house format without numbering or the 'Category' line",
+        "what": "The whole '# Crane Claw' brief (second H1, numbered sections, metadata lines)"
+      },
+      {
+        "from": "Crane Claw section 5",
+        "to": "docs/spec/trainer.md slider and presets tables, with a pointer from games.md",
+        "what": "Trainer settings and presets tables"
+      },
+      {
+        "from": "Crane Claw section 9",
+        "to": "docs/spec/sound-music.md, with a pointer from games.md",
+        "what": "Sound and music list"
+      },
+      {
+        "from": "Crane Claw section 7",
+        "to": "data-auth-identity.md and trainer.md; metric definitions stay in games.md",
+        "what": "Suggested GameResult fields and Trainer Panel display"
+      },
+      {
+        "from": "Crane Claw intro, sections 10 and 11",
+        "to": "dropped where CLAUDE.md already states them; required test coverage kept as a short Verification paragraph in games.md",
+        "what": "Process instructions (inspect before coding, follow conventions, run verification, localization rule)"
+      }
+    ],
+    "nonChanges": [],
+    "at": "2026-12-10T15:07:04.707Z"
+  },
+  "questions": [
+    {
+      "n": 1,
+      "blocking": true,
+      "text": "How does tilt move the claw? (a) Speed control: tilt angle sets the speed, a level ball stops the claw where it is. (b) Position control like Roll the Ball: tilt angle sets the position, so levelling the ball brings the claw back toward the centre, which clashes with 'the claw must never move autonomously'. Also say if the trainer needs a Tilt Range slider (15-90°) like other tilt games; it is not in your settings list.",
+      "answer": "Please update the tilt control requirements: 1. **Tilt Control:** The tilt should move the claw exactly like the ball/cursor moves in **Roll the Ball**. Reuse the same control logic and mapping, including the behavior when the ball returns to a neutral position. Do not implement Speed Control. 2. **Tilt Range:** Add a Trainer Tilt Range setting exactly as implemented in Roll the Ball, reusing the same slider, range, behavior, and default value. Do not create a separate implementation.",
+      "answeredBy": "Tomer",
+      "answeredAt": "2026-12-10T15:15:27.135Z"
+    },
+    {
+      "n": 2,
+      "blocking": false,
+      "text": "The next-version meeting chose an isometric side view, a swinging carried item and releasing the squeeze to drop at the chute. Your brief says top-down with 2.5D art, no swing and automatic delivery. Confirm the brief replaces the meeting. Default if unanswered: the brief wins on all three.",
+      "answer": "The current updated specification is the source of truth and supersedes any previous meeting decisions or earlier versions of the brief. Please follow the current specification on all three points.",
+      "answeredBy": "Tomer",
+      "answeredAt": "2026-12-10T15:18:04.916Z"
+    },
+    {
+      "n": 3,
+      "blocking": false,
+      "text": "Which prizes are Small, Medium, Large and Special (+50/100/150/250), and how often does Special appear? How many prizes lie on the field at once? Default if unanswered: three size classes at 0.8, 1.0 and 1.2 times the Prize Size setting using any prize art, a star as Special with about a 1 in 10 chance, and 5 prizes on the field.",
+      "answer": "Agreed. Please proceed with all the proposed defaults.",
+      "answeredBy": "Tomer",
+      "answeredAt": "2026-12-10T15:19:30.211Z"
+    },
+    {
+      "n": 4,
+      "blocking": false,
+      "text": "The 'Default' column (5 stages, 5 min, chute 50%, prize 100%) differs from the Easy preset (3 stages, 10 min, chute 30%, prize 120%). Which does a new user get? Default if unanswered: the Easy preset, as in every other game.",
+      "answer": "Agreed. New users should start with the Easy preset, consistent with all other games.",
+      "answeredBy": "Tomer",
+      "answeredAt": "2026-12-10T15:20:02.000Z"
+    },
+    {
+      "n": 5,
+      "blocking": false,
+      "text": "What is Chute Distance a percentage of, and how much harder does each stage get? Default if unanswered: percent of the way from the field centre to its edge; over the stages the chute distance rises linearly by up to 20 points (capped at 80%) and prizes spread further out.",
+      "answer": "Agreed. Please proceed with the proposed defaults.",
+      "answeredBy": "Tomer",
+      "answeredAt": "2026-12-10T15:21:14.994Z"
+    },
+    {
+      "n": 6,
+      "blocking": false,
+      "text": "With no hold tolerance, sensor noise right at the target could drop and re-grab a prize repeatedly (-50 each), and a Target Force of 0% would grab on pass-over and never drop. Default if unanswered: any reading below target drops with no smoothing or hysteresis (smoothing and dead zones apply to tilt only), and 0% stays selectable with that pass-over behaviour.",
+      "answer": "Please apply the following: - Any pressure reading below the Target Force threshold immediately drops the carried prize. - The minimum Target Force setting is 10% (not 0%).",
+      "answeredBy": "Tomer",
+      "answeredAt": "2026-12-10T15:23:30.223Z"
+    },
+    {
+      "n": 7,
+      "blocking": false,
+      "text": "While a prize is being carried: what do a pause or ball disconnect, and the time running out, count as? Default if unanswered: after a pause the prize is still in the claw if the squeeze is back at target when play resumes, otherwise it is set down with no penalty and no counted drop; a carry unfinished at time-up is left out of Success Rate but counts for Maximum Movement Range.",
+      "answer": "Agreed. Please proceed with the proposed defaults for pause, disconnection, and session time-up.",
+      "answeredBy": "Tomer",
+      "answeredAt": "2026-12-10T15:24:31.940Z"
+    },
+    {
+      "n": 8,
+      "blocking": false,
+      "text": "Success Rate: after a drop, is picking the same prize up and delivering it a successful new attempt (1 drop + 1 delivery = 50%)? And may drops take the total score below zero? Default if unanswered: yes, 50%; the score stops at zero.",
+      "answer": "Agreed. Please proceed with both proposed defaults.",
+      "answeredBy": "Tomer",
+      "answeredAt": "2026-12-10T15:25:36.970Z"
+    }
+  ],
+  "stubIds": [
+    "S-342",
+    "S-343",
+    "S-344",
+    "S-345",
+    "S-346"
+  ],
+  "commits": [
+    {
+      "sha": "51f3bf4bb5b19c478e07744589798db895688c52",
+      "kind": "spec",
+      "subject": "spec(WI-6): rewrite Crane Claw",
+      "at": "2026-12-10T15:28:10.618Z"
+    },
+    {
+      "sha": "9aaa7a55260a956ed10d0eb822d95b277489d491",
+      "kind": "registry",
+      "subject": "registry(WI-6): register the tickets",
+      "at": "2026-12-10T15:32:25.687Z"
+    },
+    {
+      "sha": "161bb6befae514f36558f1eef9a29288867aca71",
+      "kind": "feature",
+      "subject": "feat(WI-6): the Crane Claw game and its registration (S-342, S-343)",
+      "at": "2026-12-10T15:55:46.194Z"
+    },
+    {
+      "sha": "b3da0110a72bc4c420277d76fb7d70ee15d896c0",
+      "kind": "feature",
+      "subject": "feat(WI-6): Crane Claw trainer settings (S-344)",
+      "at": "2026-12-10T15:55:47.328Z"
+    },
+    {
+      "sha": "4d29779a58b9293fbb4c046e8e2c6369c0cd65fe",
+      "kind": "feature",
+      "subject": "feat(WI-6): Crane Claw result metrics in Game Results, CSV and PDF (S-345)",
+      "at": "2026-12-10T15:55:48.011Z"
+    },
+    {
+      "sha": "000b23027455cfc8964b510840447defe7a87250",
+      "kind": "feature",
+      "subject": "feat(WI-6): Crane Claw art and audio review pipeline (S-346, tools repo)",
+      "at": "2026-12-10T15:55:48.806Z"
+    },
+    {
+      "sha": "e33680ade69bfc59782a8d9536d9232ad1386756",
+      "kind": "spec",
+      "subject": "spec(WI-6): record what building Crane Claw settled",
+      "at": "2026-12-10T15:56:05.315Z"
+    },
+    {
+      "sha": "1ea4ba74f8b2803b0e9b18b761244fee296184db",
+      "kind": "docs",
+      "subject": "docs(WI-6): stub notes and documentation records",
+      "at": "2026-12-10T15:56:07.530Z"
+    },
+    {
+      "sha": "7e4addfd9a0ce1573bf986d019dc99bc31c19dcc",
+      "kind": "docs",
+      "subject": "docs(WI-6): fix the spec file records",
+      "at": "2026-12-10T15:56:13.278Z"
+    },
+    {
+      "sha": "beb1a077fe6c7f5e2f63c2cd37c83de5220838d2",
+      "kind": "docs",
+      "subject": "chore(WI-6): S-342 to S-345 to QA; S-346 waits for the art and audio picks",
+      "at": "2026-12-10T16:04:41.024Z"
+    }
+  ],
+  "runs": {
+    "analyze": "run-20261210T150417-9290",
+    "respec": "run-20261210T152547-cb67",
+    "develop": "run-20261210T153103-726c"
+  },
+  "qaReport": null,
+  "log": [
+    {
+      "at": "2026-12-10T15:04:16.917Z",
+      "text": "Tomer completed 1 document change"
+    },
+    {
+      "at": "2026-12-10T15:04:17.316Z",
+      "text": "Claude started analyzing the spec against these changes"
+    },
+    {
+      "at": "2026-12-10T15:07:04.708Z",
+      "text": "Claude's analysis: 12 file(s) affected, 0 documentation-only, 8 question(s) (1 blocking)"
+    },
+    {
+      "at": "2026-12-10T15:15:27.135Z",
+      "text": "Tomer answered Q1"
+    },
+    {
+      "at": "2026-12-10T15:18:04.916Z",
+      "text": "Tomer answered Q2"
+    },
+    {
+      "at": "2026-12-10T15:19:30.211Z",
+      "text": "Tomer answered Q3"
+    },
+    {
+      "at": "2026-12-10T15:20:02.000Z",
+      "text": "Tomer answered Q4"
+    },
+    {
+      "at": "2026-12-10T15:21:14.994Z",
+      "text": "Tomer answered Q5"
+    },
+    {
+      "at": "2026-12-10T15:23:30.223Z",
+      "text": "Tomer answered Q6"
+    },
+    {
+      "at": "2026-12-10T15:24:31.940Z",
+      "text": "Tomer answered Q7"
+    },
+    {
+      "at": "2026-12-10T15:25:36.970Z",
+      "text": "Tomer answered Q8"
+    },
+    {
+      "at": "2026-12-10T15:25:47.451Z",
+      "text": "Tomer started the spec rewrite"
+    },
+    {
+      "at": "2026-12-10T15:28:09.319Z",
+      "text": "moved the Crane Claw brief from a second heading-1 at the end of docs/spec/games.md to a '## Crane Claw' section in the house shape; process instructions dropped, required tests kept as Verification"
+    },
+    {
+      "at": "2026-12-10T15:28:09.412Z",
+      "text": "moved settings and presets to docs/spec/trainer.md; Target Force 10-100%, Tilt Range as Roll the Ball (presets 35/45/60/70 degrees, copied from its presets); new users start on Easy"
+    },
+    {
+      "at": "2026-12-10T15:28:09.506Z",
+      "text": "moved the five metrics' display to trainer.md (Game Results, CSV, PDF), fields to data-auth-identity.md, cues and music to sound-music.md, events to telemetry-crash-encryption.md"
+    },
+    {
+      "at": "2026-12-10T15:28:09.598Z",
+      "text": "cross-referenced: sensor-architecture.md streams, structure-and-build.md folders, CLAUDE.md Games (ten single-ball games, stage exception), SPEC.md Games, games.md rotation-engine list"
+    },
+    {
+      "at": "2026-12-10T15:28:09.692Z",
+      "text": "REVIEW: diagonal movement may be faster than straight movement because Roll the Ball's control is reused unchanged (your answer 1 over the brief); marked Open in games.md"
+    },
+    {
+      "at": "2026-12-10T15:28:09.784Z",
+      "text": "REVIEW: game completion uses the existing game-over cue unless you want a new clip (marked Open); the star Special prize is drawn at 1.0x; a prize set down after a pause is not counted as an attempt"
+    },
+    {
+      "at": "2026-12-10T15:28:09.878Z",
+      "text": "REVIEW: fixed tests-and-gating.md, which claimed the threshold resets to 50% of a new test; the app does not do that and it contradicted the fixed Target Force"
+    },
+    {
+      "at": "2026-12-10T15:28:10.619Z",
+      "text": "commit 51f3bf4 (spec): spec(WI-6): rewrite Crane Claw"
+    },
+    {
+      "at": "2026-12-10T15:28:10.714Z",
+      "text": "The spec rewrite is finished and waiting for review"
+    },
+    {
+      "at": "2026-12-10T15:30:53.329Z",
+      "text": "Tomer confirmed the rewritten spec"
+    },
+    {
+      "at": "2026-12-10T15:31:03.791Z",
+      "text": "Tomer started the work"
+    },
+    {
+      "at": "2026-12-10T15:32:21.929Z",
+      "text": "stubs: S-342, S-343, S-344, S-345, S-346"
+    },
+    {
+      "at": "2026-12-10T15:32:25.688Z",
+      "text": "commit 9aaa7a5 (registry): registry(WI-6): register the tickets"
+    },
+    {
+      "at": "2026-12-10T15:55:46.195Z",
+      "text": "commit 161bb6b (feature): feat(WI-6): the Crane Claw game and its registration (S-342, S-343)"
+    },
+    {
+      "at": "2026-12-10T15:55:47.329Z",
+      "text": "commit b3da011 (feature): feat(WI-6): Crane Claw trainer settings (S-344)"
+    },
+    {
+      "at": "2026-12-10T15:55:48.012Z",
+      "text": "commit 4d29779 (feature): feat(WI-6): Crane Claw result metrics in Game Results, CSV and PDF (S-345)"
+    },
+    {
+      "at": "2026-12-10T15:55:48.807Z",
+      "text": "commit 000b230 (feature): feat(WI-6): Crane Claw art and audio review pipeline (S-346, tools repo)"
+    },
+    {
+      "at": "2026-12-10T15:56:05.317Z",
+      "text": "commit e33680a (spec): spec(WI-6): record what building Crane Claw settled"
+    },
+    {
+      "at": "2026-12-10T15:56:07.531Z",
+      "text": "commit 1ea4ba7 (docs): docs(WI-6): stub notes and documentation records"
+    },
+    {
+      "at": "2026-12-10T15:56:13.279Z",
+      "text": "commit 7e4addf (docs): docs(WI-6): fix the spec file records"
+    },
+    {
+      "at": "2026-12-10T16:04:41.025Z",
+      "text": "commit beb1a07 (docs): chore(WI-6): S-342 to S-345 to QA; S-346 waits for the art and audio picks"
+    },
+    {
+      "at": "2026-12-10T16:04:41.145Z",
+      "text": "Crane Claw is built and verified; waiting for a person to generate and pick its art and sounds"
+    }
+  ],
+  "sentBack": null,
+  "lastError": null,
+  "runSummary": "- Crane Claw spec — rewritten and waiting for your review in spec-web — commit `51f3bf4` `spec(WI-6): rewrite Crane Claw`; no ticket, code, manual or push\n- What moved — the brief is now a `## Crane Claw` section in `games.md` — settings, results, sounds and analytics went to their own spec documents; `CLAUDE.md` and `SPEC.md` list the game\n- Checks — searched the spec for the new entries and checked line endings — no tests run, since only text changed\n- Please decide — diagonal movement can be faster than straight — your \"same as Roll the Ball\" answer overrides the brief's rule; marked Open\n- Please decide — finishing the game uses the existing game-over sound — marked Open, say if you want a new clip\n- Please check — my own defaults — Special star drawn at normal size; a prize set down after a pause isn't an attempt; Tilt Range presets copy Roll the Ball's (35/45/60/70°)\n- Extra fix — `tests-and-gating.md` said a new test resets the squeeze threshold to 50% — the code doesn't do that, so I corrected the text\n- Next — confirm the spec, then press Start working — older ticket S-262 is superseded and needs closing by a person once the new tickets exist",
+  "rewriteStartedAt": "2026-12-10T15:25:47.451Z",
+  "rewrittenBy": "Tomer",
+  "specReviewAt": "2026-12-10T15:28:10.713Z",
+  "specApprovedAt": "2026-12-10T15:30:53.329Z",
+  "specApprovedBy": "Tomer",
+  "specFeedback": null,
+  "workStartedAt": "2026-12-10T15:31:03.791Z",
+  "workedBy": "Tomer"
+}
