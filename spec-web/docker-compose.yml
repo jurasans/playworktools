@@ -16,8 +16,6 @@ services:
       # kept running on the real host (`npm run spec:host-runner`), reached
       # here via Docker Desktop's host.docker.internal.
       - SPEC_WEB_IN_DOCKER=1
-      # Manual machine-translation assist (manual-mt.mjs): the Ollama container publishes 11434 on the host.
-      - OLLAMA_URL=${OLLAMA_URL:-http://host.docker.internal:11434}
       # /manage page (tools/manage): second password, and the host-runner token (24+ chars, same value the runner is started with).
       - MANAGE_PASSWORD=${MANAGE_PASSWORD:-}
       - HOST_RUNNER_TOKEN=${HOST_RUNNER_TOKEN:-}

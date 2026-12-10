@@ -130,20 +130,7 @@ const masterBuild = {
   },
 }
 
-// Runs BEFORE every build: the app bundles docs/manual, so the translated text must exist when the build starts.
-// Not needed when Ollama is down (it catches up next time) or when no English text changed.
-const manualTranslation = {
-  heading: 'manual translation (Ollama)', label: 'manual translation', timeoutMs: 120 * MIN, idleMs: 20 * MIN,
-  async skipReason() {
-    if ((await sh('node', ['tools/i18n/manual-translate.mjs', 'status'], { quiet: true })) !== 0) return 'Ollama is not reachable or the translation model is missing (it catches up next time)'
-    if ((await sh('node', ['tools/i18n/manual-translate.mjs', 'sync', '--lang', 'all', '--check'], { quiet: true })) === 0) return 'nothing to translate: the English manual has not changed'
-    return null
-  },
-  run: async () => (await sh('node', ['tools/i18n/manual-translate.mjs', 'sync', '--lang', 'all', '--save', '--prune'])) === 0,
-}
-
 export const JOBS = {
-  'manual-translation': manualTranslation,
   'web-build': command('web dev build (Chrome)', 'web build', ['tools/build/build-web-dev.mjs'], 20 * MIN, 8 * MIN),
   unit: command('unit tests', 'unit tests', ['tools/spec/record-test-run.mjs', 'unit'], 30 * MIN, 10 * MIN),
   e2e: command('e2e tests', 'e2e tests', ['tools/spec/record-test-run.mjs', 'e2e'], 60 * MIN, 15 * MIN),

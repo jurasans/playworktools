@@ -5,16 +5,15 @@
  * script starts them one after another, enforces each one's time budget (wall clock and idle, then kills its process tree),
  * mirrors their status to the site's banner checklist and ends with a summary table. One stage failing never skips the rest.
  *
- * Order: manual translation FIRST (skipped when nothing changed or Ollama is down; the app bundles the manual, so it must be
- * translated before anything is built), web dev build, unit / e2e / screenshot tests, debug APK, production APK, the latest-release
+ * Order: web dev build, unit / e2e / screenshot tests, debug APK, production APK, the latest-release
  * APK (newest tag, in a separate worktree). An APK already built from this commit with nothing app-related changed is skipped.
  * A failed build never replaces the APK already published.
  *
- * Concurrency: after the translation, the main lane (web build, tests, debug APK, prod APK: they share this tree) and the latest-release
+ * Concurrency: the main lane (web build, tests, debug APK, prod APK: they share this tree) and the latest-release
  * build (its own worktree) run at the same time; --serial runs everything one by one (less memory).
  *
  * Usage: node tools/spec/nightly-run.mjs [--apk-only] [--debug-only] [--master-only] [--no-master] [--serial] [--only a,b]
- *   --only takes worker names (manual-translation, web-build, unit, e2e, screenshots, apk-debug, apk-prod, master-build)
+ *   --only takes worker names (web-build, unit, e2e, screenshots, apk-debug, apk-prod, master-build); screenshots runs only when named here
  * Env:   BUILD_FORCE=1 builds even when up to date; BUILD_SOURCE=WI-n labels the debug card; NIGHTLY_LOG keeps parallel runs
  *        apart; PHASE_PARENT names the checklist group the stages report under (default "Nightly").
  * Log:   tools/spec-web/documentation/state/nightly-log.txt (overwritten each run; also echoed to stdout).
@@ -63,12 +62,11 @@ function plan() {
     p = { first: [], lanes: [only] }
   } else if (has('--master-only')) p = { first: [], lanes: [['master-build']] }
   else {
-    // Translation first and alone: the app bundles the manual, and the unit tests read it.
     const main = []
-    if (!apkOnly) main.push('web-build', 'unit', 'e2e', 'screenshots')
+    if (!apkOnly) main.push('web-build', 'unit', 'e2e')   // screenshots: manual only (--only screenshots)
     main.push('apk-debug')
     if (!has('--debug-only')) main.push('apk-prod')   // after the debug APK: both build into android/
-    p = { first: apkOnly ? [] : ['manual-translation'], lanes: [main, ...(!has('--no-master') && !apkOnly ? [['master-build']] : [])] }
+    p = { first: [], lanes: [main, ...(!has('--no-master') && !apkOnly ? [['master-build']] : [])] }
   }
   if (serial) p = { first: p.first, lanes: [p.lanes.flat()] }
   return p
@@ -119,6 +117,8 @@ log(`\n${bar}\n[nightly-run] summary`)
 for (const r of results) log(`  ${mark[r.status]} ${r.label.padEnd(20)} ${r.status.padEnd(8)} ${mins(r.ms).padStart(8)}${r.reason ? `  ${r.reason}` : ''}`)
 const summary = Object.fromEntries(results.map((r) => [r.name, r.status === 'done' ? 'pass' : r.status === 'failed' ? 'fail' : `skipped${r.reason ? ` (${r.reason})` : ''}`]))
 writeFileSync(resolve(WORKERS_DIR, '_last-run.json'), JSON.stringify({ finishedAt: new Date().toISOString(), results }, null, 2) + '\n')
+// The app bundles the manual: stale pages do not fail a build, but whoever reads the log should know they shipped.
+if (spawnSync(process.execPath, [resolve(ROOT, 'tools', 'i18n', 'manual-translate.mjs'), 'sync', '--check'], { cwd: ROOT, stdio: 'ignore' }).status === 1) log('  ! manual translations are out of date (node tools/i18n/manual-translate.mjs sync)')
 log(`[nightly-run] done — ${JSON.stringify(summary)}\n${bar}`)
 // A failed stage is a failed run for whoever launched it (the Rebuild button reads this); skipped stages are fine.
 process.exit(results.some((r) => r.status === 'failed') ? 1 : 0)

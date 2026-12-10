@@ -39,7 +39,6 @@ import { readFile, readdir, stat, rename, writeFile, mkdir, unlink } from 'node:
 import { LOC_REL, parseGrid, setCell, gitBase, subsetCsv } from './loc-lib.mjs'
 import { applyImport } from './loc-import.mjs'
 import * as manualI18n from './manual-lib.mjs'
-import * as manualMt from './manual-mt.mjs'
 import * as work from './workitems-lib.mjs'
 import { cleanName } from './workitems-lib.mjs'
 import * as feature from './featurelib.mjs'
@@ -152,7 +151,6 @@ const LOC_PATH = resolve(ROOT, 'src', 'locales', 'strings.csv')
 const DOCS_DIR = resolve(ROOT, 'tools', 'spec-web', 'documentation')
 const DOC_FILES = {
   'product/suggestions': resolve(DOCS_DIR, 'product', 'suggestions.md'),
-  'product/appreview': resolve(DOCS_DIR, 'product', 'appreview.md'),
   'assets/images': resolve(DOCS_DIR, 'assets', 'images.md'),
 }
 let locQueue = Promise.resolve()
@@ -1202,11 +1200,8 @@ const STATIC = {
   '/assets/manual': ['public/index.html', 'text/html; charset=utf-8'],
   '/product': ['public/index.html', 'text/html; charset=utf-8'],
   '/product/suggestions': ['public/index.html', 'text/html; charset=utf-8'],
-  '/product/feedback': ['public/index.html', 'text/html; charset=utf-8'],
   '/product/gdpr': ['public/index.html', 'text/html; charset=utf-8'],
   '/product/regulations': ['public/index.html', 'text/html; charset=utf-8'],
-  '/product/appreview': ['public/index.html', 'text/html; charset=utf-8'],
-  '/product/license-v2': ['public/index.html', 'text/html; charset=utf-8'],
   '/product/license-v2/page': ['public/license-v2.html', 'text/html; charset=utf-8'],
   '/product/license-v2/fable': ['public/license-v2-fable.html', 'text/html; charset=utf-8'],
   '/product/feature/page': ['public/feature.html', 'text/html; charset=utf-8'],
@@ -1219,7 +1214,6 @@ const STATIC = {
   '/audio': ['public/index.html', 'text/html; charset=utf-8'],
   '/localization': ['public/index.html', 'text/html; charset=utf-8'],
   '/suggestions': ['public/index.html', 'text/html; charset=utf-8'],
-  '/feedback-editor': ['public/index.html', 'text/html; charset=utf-8'],
   '/gdpr': ['public/index.html', 'text/html; charset=utf-8'],
 }
 
@@ -1755,18 +1749,9 @@ const server = createServer(async (req, res) => {
       try {
         if (path === '/api/manual/overview' && req.method === 'GET') return json(res, 200, await manualI18n.overview(ROOT, lang))
         if (path === '/api/manual/article' && req.method === 'GET') return json(res, 200, await manualI18n.article(ROOT, lang, String(url.searchParams.get('slug') || '')))
-        if (path === '/api/manual/mt-status' && req.method === 'GET') return json(res, 200, await manualMt.ollamaStatus())
         if (req.method === 'POST') {
           const b = await readBody(req)
           const l = String(b?.lang ?? '')
-          // Draft only (nothing saved): Ollama/TranslateGemma translation of one English section or title.
-          if (path === '/api/manual/mt') {
-            const art = await manualI18n.article(ROOT, l, String(b?.slug ?? ''))
-            if (b?.kind === 'title') return json(res, 200, { ok: true, text: await manualMt.translatePlain(l, art.title.en) })
-            const sec = art.sections.find((x) => x.id === b?.id)
-            if (!sec) return json(res, 404, { ok: false, error: 'no such section' })
-            return json(res, 200, { ok: true, ...(await manualMt.translateSection(ROOT, l, sec.en)) })
-          }
           if (path === '/api/manual/section') return json(res, 200, await manualI18n.saveSection(ROOT, l, String(b?.slug ?? ''), b?.id, b?.text))
           if (path === '/api/manual/title')   return json(res, 200, await manualI18n.saveTitle(ROOT, l, String(b?.slug ?? ''), b?.title))
           if (path === '/api/manual/group')   return json(res, 200, await manualI18n.saveGroup(ROOT, l, String(b?.group ?? ''), b?.value))

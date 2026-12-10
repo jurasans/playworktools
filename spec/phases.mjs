@@ -7,11 +7,10 @@ import { resolve } from 'node:path'
 import * as W from '../spec-web/workitems-lib.mjs'
 
 const ROOT = W.ROOT
-// Order matters: the manual is translated, then documented and committed, BEFORE any build starts (the app bundles the manual).
-export const PHASES = ['Plan', 'Build', 'Assets', 'Translate', 'Document', 'Verify', 'Publish', 'Hand over']
-// Phases that touch disjoint files and can run at the same time: integrating chosen art/audio copies into public/, the translation
-// writes docs/manual/<lang>/ (Ollama). Everything else waits for the one before it (Document commits what both produced).
-export const CONCURRENT = [['Assets', 'Translate']]
+// Order matters: documented and committed BEFORE any build starts. There is no Translate phase: runs never translate the manual (stale ones are flagged on the Build page).
+export const PHASES = ['Plan', 'Build', 'Assets', 'Document', 'Verify', 'Publish', 'Hand over']
+// Empty on purpose: no two phases run at the same time.
+export const CONCURRENT = []
 
 const git = (args) => { const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout : '' }
 
@@ -43,19 +42,16 @@ export function planPhases(wi, { final = false } = {}) {
   const backend = wi.domain === 'backend'
   const changed = final ? changedFiles(wi) : []
   const touchedApp = changed.some((f) => APP_FILE.test(f))
-  const touchedManual = changed.some((f) => f.startsWith('docs/manual/en/'))
   const rework = !!wi.sentBack
   const skip = {}
   if (docsOnly) {
     skip.Plan = 'every edit only describes behaviour that already exists: no tickets needed'
     skip.Build = 'documentation only: nothing to build'
     skip.Assets = 'documentation only'
-    skip.Translate = 'documentation only: the manual did not change'
     skip.Publish = 'documentation only: no app change to build'
   }
   if (rework) skip.Plan = 'rework of existing stubs: no new tickets'
   if (!chosenAssetsWaiting().length) skip.Assets = skip.Assets || 'no art or audio a person chose is waiting to be integrated'
-  if (final && !touchedManual) skip.Translate = 'the English manual did not change in this run'
   if (final && !touchedApp) skip.Publish = 'no file that goes into the app changed (src, public, package files): the existing build is current'
   if (backend) skip.Publish = 'backend work item: there is no app build to publish'
   return PHASES.map((phase) => ({ phase, skip: skip[phase] || null }))

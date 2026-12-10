@@ -481,36 +481,6 @@
   .stat-card .big.pass{color:var(--brand)} .stat-card .big.fail{color:var(--red)}
   .stat-card .muted{margin-top:.15rem}
 
-  /* ── Feedback tab (S-248) ── */
-  .fb-feature{display:flex; align-items:center; gap:.5rem; background:var(--raised); border:1px solid var(--line);
-    border-radius:.6rem; padding:.55rem .7rem; margin-bottom:.5rem}
-  .fb-feature input[type=text]{flex:1; min-width:120px}
-  .fb-feature .fb-locked{flex:1; min-width:120px; padding:.5rem .7rem; color:var(--fg2); font-weight:700}
-  /* Drag-to-reorder (S-248 follow-up) — a handle rather than the whole row
-     being draggable, so dragging never fights with clicking into the label
-     input to edit text. */
-  .fb-drag-handle{cursor:grab; color:var(--fg3); font-size:15px; line-height:1; padding:.2rem .1rem;
-    user-select:none; flex:none}
-  .fb-drag-handle:active{cursor:grabbing}
-  .fb-feature.dragging{opacity:.4}
-  .fb-feature.drag-over{border-color:var(--brand); box-shadow:0 0 0 1px var(--brand) inset}
-  .fb-order-btns{display:flex; flex-direction:column; gap:1px; flex:none}
-  .fb-order-btns button{background:transparent; border:1px solid var(--line); color:var(--fg3);
-    width:1.4rem; height:1rem; line-height:0; font-size:9px; padding:0; cursor:pointer; border-radius:.2rem}
-  .fb-order-btns button:hover{border-color:var(--fg3); color:var(--fg)}
-  .fb-order-btns button:disabled{opacity:.3; cursor:default}
-  .fb-feature.fb-pinned{opacity:.9}
-  .fb-bar-row{display:flex; align-items:center; gap:.7rem; padding:.4rem 0}
-  .fb-bar-label{width:220px; flex:none; font-size:13px; color:var(--fg2)}
-  .fb-bar-track{flex:1; height:.55rem; background:var(--sunken); border-radius:999px; overflow:hidden}
-  .fb-bar-fill{height:100%; background:var(--brand)}
-  .fb-bar-avg{width:70px; flex:none; text-align:right; font:12.5px var(--mono); color:var(--fg3)}
-  .fb-sub{background:var(--raised); border:1px solid var(--line); border-radius:.7rem; padding:.7rem .9rem; margin-bottom:.6rem}
-  .fb-sub .fb-sub-head{display:flex; align-items:center; gap:.6rem; flex-wrap:wrap}
-  .fb-sub .fb-sub-email{font-weight:700}
-  .fb-sub .fb-answer{border-top:1px solid var(--line); padding-top:.4rem; margin-top:.4rem; font-size:13.5px}
-  .fb-score-pill{font:11px/1 var(--mono); padding:.2rem .4rem; border-radius:.35rem; background:var(--sunken);
-    border:1px solid var(--line); color:var(--fg2)}
 
   /* ── GDPR tab ── */
   .gdpr-sev{margin:1.3rem 0 .6rem; display:flex; align-items:center; gap:.5rem}
@@ -1032,7 +1002,7 @@
     </div>
   </section>
 
-  <!-- PRODUCT — Suggestions / Feedback / GDPR / App Review as sub-tabs.
+  <!-- PRODUCT — Suggestions / GDPR / Regulations as sub-tabs.
        Default sub-tab is GDPR (see SUBTABS below) — this wrapper panel
        itself stays visible under the Backend domain switch (GDPR spans
        both registries), only the app-only sub-tabs hide in that case. -->
@@ -1040,11 +1010,8 @@
     <div style="flex:1;min-height:0;display:flex;flex-direction:column">
       <div class="subnav">
         <button type="button" data-sub="suggestions">Suggestions</button>
-        <button type="button" data-sub="feedback">Feedback</button>
         <button type="button" class="on" data-sub="gdpr">GDPR</button>
         <button type="button" data-sub="regulations">Regulations</button>
-        <button type="button" data-sub="appreview">App Review</button>
-        <button type="button" data-sub="license-v2">License Management v2</button>
       </div>
 
       <!-- SUGGESTIONS — plain markdown (documentation/product/suggestions.md),
@@ -1056,54 +1023,6 @@
            everything on this page being a real file under documentation/. -->
       <section class="subpanel" id="p-product-suggestions">
         <div class="doc" id="docSuggestions">Loading…</div>
-      </section>
-
-      <!-- FEEDBACK (S-248) — the AUTHENTICATED side of the public customer
-           survey at /feedback. Editor (question list + the shareable public
-           link) / Responses (submissions + per-feature averages + CSV
-           export) toggle via their own chip row, same as before. -->
-      <section class="subpanel" id="p-product-feedback">
-        <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto">
-          <div class="toolbar">
-            <div class="chip-row" id="fbSubtabs">
-              <button type="button" class="filter-chip active" data-fbtab="editor">Editor</button>
-              <button type="button" class="filter-chip" data-fbtab="responses">Responses</button>
-            </div>
-            <div class="grow"></div>
-            <button id="fbRefresh" class="act small ghost">Refresh</button>
-          </div>
-
-          <div id="fbEditor" style="padding:.9rem">
-            <div class="card" style="margin-bottom:1rem">
-              <div class="muted" style="margin-bottom:.4rem">Public link — share this with customers. No login is needed to open or submit it.</div>
-              <div class="row">
-                <input id="fbLinkInput" readonly style="flex:1;min-width:200px;font:13px var(--mono)">
-                <button id="fbCopyLink" class="act small">Copy Link</button>
-                <a id="fbOpenLink" class="act small ghost" href="/feedback" target="_blank" rel="noopener">Open ↗</a>
-              </div>
-            </div>
-            <div class="muted" style="margin-bottom:.6rem">
-              Questions shown on the public form. "Overall App Experience" is always required and can't be removed — everything else is optional per customer.
-            </div>
-            <div id="fbFeatureList"></div>
-            <div class="row" style="margin-top:.7rem">
-              <button id="fbAddFeature" class="act small ghost">+ Add Question</button>
-              <div class="grow"></div>
-              <span class="muted" id="fbEditorMsg"></span>
-              <button id="fbSaveTemplate" class="act small">Save Questions</button>
-            </div>
-          </div>
-
-          <div id="fbResponses" style="padding:.9rem;display:none">
-            <div class="toolbar" style="padding:0 0 .8rem;background:transparent;border:0">
-              <div class="muted" id="fbRespCount">…</div>
-              <div class="grow"></div>
-              <a id="fbExportCsv" class="act small" href="/api/feedback/responses/export.csv">⬇ Export CSV</a>
-            </div>
-            <div id="fbStats" style="margin-bottom:1rem"></div>
-            <div id="fbSubmissionsList"></div>
-          </div>
-        </div>
       </section>
 
       <!-- GDPR — a curated, live-status view over specific stubs across
@@ -1148,18 +1067,6 @@
         </div>
       </section>
 
-      <!-- APP REVIEW — drafted answers + checklist for Playwork's Apple App
-           Review Guideline 2.1 information request. Plain markdown
-           (documentation/product/appreview.md), rendered the same way as
-           Suggestions/Images. -->
-      <section class="subpanel" id="p-product-appreview">
-        <div class="doc" id="docAppReview">Loading…</div>
-      </section>
-
-      <!-- LICENSE MANAGEMENT v2 — a feature module (docs/spec/feature-modules.md): public/feature.html with ?f=<id>, loaded on first open. Its animations are public/license-v2.html. -->
-      <section class="subpanel" id="p-product-license-v2">
-        <iframe id="licenseV2Frame" title="License Management v2" style="flex:1;border:0;width:100%;height:100%" data-src="/product/feature/page?f=license-v2"></iframe>
-      </section>
     </div>
   </section>
 
@@ -1257,7 +1164,7 @@ const APP_ONLY_TABS = ['tests', 'assets']
 // Omitting backendOnly means every sub-tab applies to both domains.
 const SUBTABS = {
   assets: { subtabs: ['audio', 'images', 'localization', 'manual'], default: 'audio' },
-  product: { subtabs: ['suggestions', 'feedback', 'gdpr', 'regulations', 'appreview', 'license-v2'], default: 'gdpr', backendOnly: ['gdpr', 'regulations'] },
+  product: { subtabs: ['suggestions', 'gdpr', 'regulations'], default: 'gdpr', backendOnly: ['gdpr', 'regulations'] },
   downloads: { subtabs: ['spec', 'build', 'web'], default: 'build', backendOnly: ['spec'] },
 }
 function allowedSubs(tab) {
@@ -1314,12 +1221,12 @@ applyDomainUI()
 //   /stubs             → Stubs
 //   /tests             → Tests (?device=&portrait=&id= for deep-linking)
 //   /assets/<sub>      → Assets (audio|images|localization)
-//   /product/<sub>     → Product (suggestions|feedback|gdpr|regulations|appreview|license-v2)
+//   /product/<sub>     → Product (suggestions|gdpr|regulations)
 //   /downloads/<sub>   → Downloads (spec|build)
 // A bare /assets, /product or /downloads (no sub segment) resolves to
 // whatever's persisted for that tab, else its default — see activateSub().
 // Pre-reorg paths (/art, /audio, /localization, /suggestions,
-// /feedback-editor, /gdpr) still resolve correctly for old bookmarks.
+// /gdpr) still resolve correctly for old bookmarks.
 // The server serves the same index.html for every one of these (see STATIC
 // in server.mjs) so a direct load / refresh always lands in the right place.
 function tabForPath(pathname) {
@@ -1331,7 +1238,7 @@ function tabForPath(pathname) {
   if (pathname.startsWith('/downloads')) return 'downloads'
   if (pathname === '/manage') return 'manage'
   if (pathname === '/art' || pathname === '/audio' || pathname === '/localization') return 'assets'
-  if (pathname === '/suggestions' || pathname === '/feedback-editor' || pathname === '/gdpr') return 'product'
+  if (pathname === '/suggestions' || pathname === '/gdpr') return 'product'
   return 'spec'
 }
 // The sub-tab segment, when the path names one — explicit two-level paths
@@ -1342,7 +1249,6 @@ function subForPath(pathname) {
   if (pathname === '/audio') return 'audio'
   if (pathname === '/localization') return 'localization'
   if (pathname === '/suggestions') return 'suggestions'
-  if (pathname === '/feedback-editor') return 'feedback'
   if (pathname === '/gdpr') return 'gdpr'
   return null // includes /art — Images is intentionally empty now, nothing to deep-link to
 }
@@ -1398,16 +1304,13 @@ function fireEnsureLoaded(tab, sub) {
   if (tab === 'assets' && sub === 'manual') ensureManualLoaded()
   if (tab === 'assets' && sub === 'images') { ensureImagesLoaded() }
   if (tab === 'product' && sub === 'suggestions') ensureDocLoaded('product/suggestions', 'docSuggestions', wireSuggestionVoting)
-  if (tab === 'product' && sub === 'feedback') ensureFeedbackLoaded()
   if (tab === 'product' && sub === 'gdpr') ensureGdprLoaded()
   if (tab === 'product' && sub === 'regulations') ensureRegulationsLoaded()
-  if (tab === 'product' && sub === 'appreview') ensureDocLoaded('product/appreview', 'docAppReview')
-  if (tab === 'product' && sub === 'license-v2') { const f = document.getElementById('licenseV2Frame'); if (!f.src) f.src = f.dataset.src }
   if (tab === 'downloads' && sub === 'build') ensureDownloadsBuildLoaded()
   if (tab === 'downloads' && sub === 'web') loadWebApp()
 }
 
-// Generic static-doc loader for Suggestions / App Review / Images — fetches
+// Generic static-doc loader for Suggestions / Images — fetches
 // documentation/<key>.md once (server-side allow-list, see DOC_FILES in
 // server.mjs), renders it with the same renderMd() the Spec tab uses, and
 // caches the result so revisiting the sub-tab never re-fetches. `after`
@@ -3219,15 +3122,6 @@ function mtSectionCard(slug, sec) {
   const save = el('button', 'act small', 'Save'); save.type = 'button'
   const copy = el('button', 'act small ghost', 'Copy English'); copy.type = 'button'
   copy.onclick = () => { ta.value = sec.en; ta.focus() }
-  const mtb = el('button', 'act small ghost', 'Machine draft'); mtb.type = 'button'
-  mtb.onclick = async () => {
-    msg.className = ''; msg.textContent = 'translating (can take ~30s)…'; mtb.disabled = true
-    const r = await post('/api/manual/mt', { lang: MT.lang, slug, id: sec.id })
-    mtb.disabled = false
-    if (!r.ok) { msg.className = 'err'; msg.textContent = '✗ ' + r.error; return }
-    ta.value = r.text; msg.className = r.error ? 'err' : 'ok'
-    msg.textContent = r.error ? '⚠ draft needs fixing: ' + r.error : '✓ draft inserted — review, then Save'
-  }
   save.onclick = async () => {
     msg.className = ''; msg.textContent = 'saving…'
     const r = await post('/api/manual/section', { lang: MT.lang, slug, id: sec.id, text: ta.value })
@@ -3235,7 +3129,7 @@ function mtSectionCard(slug, sec) {
     msg.className = 'ok'; msg.textContent = ta.value.trim() ? (r.published ? '✓ saved — article is live in the app' : '✓ saved') : '✓ cleared'
     paint(ta.value.trim(), false); mtOverview()
   }
-  act.append(save, copy, mtb, msg); right.append(ta, act); cols.append(left, right); card.appendChild(cols)
+  act.append(save, copy, msg); right.append(ta, act); cols.append(left, right); card.appendChild(cols)
   return card
 }
 
@@ -5280,230 +5174,6 @@ $('#imRefresh').onclick = loadImages
 $('#auRun').onclick = async () => { const r = await post('/api/audio/run', {}); if (r.error) alert(r.error); else if (r.started === false && !r.already) alert(r.message || 'Nothing is queued.'); gqRefresh() }
 $('#imRun').onclick = async () => { const r = await imRunQueue(null); if (r.error) alert(r.error); else if (r.started === false && !r.already) alert(r.message || 'Nothing is queued.') }
 
-// ── Feedback tab (S-248) ─────────────────────────────────────────────────────
-// Editor sub-tab edits an in-memory copy of the template and only writes it
-// on "Save Questions" (POST /api/feedback/template) — mirrors every other
-// editable surface in this app (Localization's cell edits are the one
-// exception, saved per-cell, because that grid is large; a handful of
-// feedback questions is small enough to save as one batch like the Stubs
-// tab's own forms do). Responses sub-tab is read-only + a CSV export link.
-let feedbackLoaded = false
-let fbTemplate = null // { updatedAt, scale, features:[{id,label,removable,required}] }
-function ensureFeedbackLoaded() {
-  if (!feedbackLoaded) { feedbackLoaded = true; loadFeedbackTemplate() }
-}
-
-document.querySelectorAll('#fbSubtabs .filter-chip').forEach((b) => b.onclick = () => {
-  document.querySelectorAll('#fbSubtabs .filter-chip').forEach((x) => x.classList.toggle('active', x === b))
-  $('#fbEditor').style.display = b.dataset.fbtab === 'editor' ? '' : 'none'
-  $('#fbResponses').style.display = b.dataset.fbtab === 'responses' ? '' : 'none'
-  if (b.dataset.fbtab === 'responses') loadFeedbackResponses()
-})
-
-$('#fbRefresh').onclick = () => {
-  const activeTab = $('#fbSubtabs .filter-chip.active')?.dataset.fbtab
-  if (activeTab === 'responses') loadFeedbackResponses()
-  else loadFeedbackTemplate()
-}
-
-// The public link is always just this origin + /feedback — no server round
-// trip needed, and it's correct whether this instance is being viewed
-// locally or through a tunnel, since location.origin already reflects
-// whatever host the browser actually used to reach this page.
-$('#fbLinkInput').value = location.origin + '/feedback'
-$('#fbOpenLink').href = '/feedback'
-$('#fbCopyLink').onclick = async () => {
-  const btn = $('#fbCopyLink')
-  try {
-    await navigator.clipboard.writeText($('#fbLinkInput').value)
-    btn.textContent = 'Copied ✓'
-  } catch {
-    $('#fbLinkInput').select()
-    btn.textContent = 'Select + Ctrl-C'
-  }
-  setTimeout(() => { btn.textContent = 'Copy Link' }, 1600)
-}
-
-async function loadFeedbackTemplate() {
-  $('#fbEditorMsg').textContent = ''
-  try {
-    const r = await fetch('/api/feedback/template' + '?domain=' + DOMAIN)
-    fbTemplate = await r.json()
-    renderFbFeatureList()
-  } catch (e) {
-    $('#fbFeatureList').innerHTML = '<div class="empty">Failed to load: ' + esc(String(e)) + '</div>'
-  }
-}
-
-// Reordering (drag-and-drop, Google-Forms-style) is scoped to the removable
-// questions only — the permanent Overall row (removable:false) always stays
-// pinned at the very end, matching Add Question's own existing "insert
-// before the last item" convention, so it can't be dragged and nothing can
-// be dropped after it. Order itself is just array order in fbTemplate —
-// Save Questions sends whatever order is on screen, and feedback-lib.mjs's
-// writeTemplate() preserves the given order verbatim (only re-appending
-// Overall if a caller's list omits it entirely).
-let fbDragFeature = null
-
-function fbMove(f, delta) {
-  const arr = fbTemplate.features
-  const i = arr.indexOf(f)
-  const j = i + delta
-  if (i < 0 || j < 0 || j >= arr.length || !arr[j].removable) return // never swap past the pinned Overall row
-  ;[arr[i], arr[j]] = [arr[j], arr[i]]
-  renderFbFeatureList()
-}
-
-function renderFbFeatureList() {
-  const box = $('#fbFeatureList')
-  box.innerHTML = ''
-  const reorderable = fbTemplate.features.filter((f) => f.removable)
-  for (const f of fbTemplate.features) {
-    const row = el('div', 'fb-feature' + (f.removable ? '' : ' fb-pinned'))
-    if (f.removable) {
-      row.draggable = true
-      const handle = el('span', 'fb-drag-handle', '⠿')
-      handle.title = 'Drag to reorder'
-      row.appendChild(handle)
-      row.addEventListener('dragstart', (e) => {
-        fbDragFeature = f
-        row.classList.add('dragging')
-        e.dataTransfer.effectAllowed = 'move'
-      })
-      row.addEventListener('dragend', () => { row.classList.remove('dragging'); fbDragFeature = null })
-      row.addEventListener('dragover', (e) => {
-        if (!fbDragFeature || fbDragFeature === f) return
-        e.preventDefault() // required to allow a drop at all
-        row.classList.add('drag-over')
-      })
-      row.addEventListener('dragleave', () => row.classList.remove('drag-over'))
-      row.addEventListener('drop', (e) => {
-        e.preventDefault()
-        row.classList.remove('drag-over')
-        if (!fbDragFeature || fbDragFeature === f) return
-        const arr = fbTemplate.features
-        arr.splice(arr.indexOf(fbDragFeature), 1)
-        arr.splice(arr.indexOf(f), 0, fbDragFeature)
-        renderFbFeatureList()
-      })
-    } else {
-      row.appendChild(el('span', 'fb-drag-handle', '')) // keeps the pinned row's label column aligned with the rest
-    }
-    // Label is editable either way (wording is the team's call); only the
-    // permanent Overall row's required/removable flags are fixed — enforced
-    // server-side regardless of what this page sends, see feedback-lib.mjs's
-    // normalizeFeature().
-    const input = el('input'); input.type = 'text'; input.value = f.label
-    input.oninput = () => { f.label = input.value }
-    row.appendChild(input)
-    row.appendChild(el('span', 'tag ' + (f.required ? 'block' : ''), f.required ? 'required' : 'optional'))
-    if (f.removable) {
-      // Up/down buttons alongside drag — a mouse-only drag can be unreliable
-      // on touch/trackpad, so this is the reliable fallback, not a second
-      // feature. Disabled at whichever end of the reorderable range a
-      // question already sits (index 0, or the last spot before Overall).
-      const ri = reorderable.indexOf(f)
-      const ord = el('div', 'fb-order-btns')
-      const up = el('button', '', '▲'); up.type = 'button'; up.title = 'Move up'
-      up.disabled = ri === 0; up.onclick = () => fbMove(f, -1)
-      const down = el('button', '', '▼'); down.type = 'button'; down.title = 'Move down'
-      down.disabled = ri === reorderable.length - 1; down.onclick = () => fbMove(f, 1)
-      ord.appendChild(up); ord.appendChild(down)
-      row.appendChild(ord)
-      const rm = el('button', 'act small ghost', '✕')
-      rm.type = 'button'
-      rm.title = 'Remove this question'
-      rm.onclick = () => {
-        fbTemplate.features = fbTemplate.features.filter((x) => x !== f)
-        renderFbFeatureList()
-      }
-      row.appendChild(rm)
-    } else {
-      row.appendChild(el('span', 'muted', 'always included'))
-    }
-    box.appendChild(row)
-  }
-}
-
-$('#fbAddFeature').onclick = () => {
-  if (!fbTemplate) return
-  const n = fbTemplate.features.length + 1
-  let id = 'feature_' + Date.now().toString(36)
-  fbTemplate.features.splice(fbTemplate.features.length - 1, 0, { id, label: 'New question ' + n, removable: true, required: false })
-  renderFbFeatureList()
-}
-
-$('#fbSaveTemplate').onclick = async () => {
-  if (!fbTemplate) return
-  const btn = $('#fbSaveTemplate')
-  btn.disabled = true
-  $('#fbEditorMsg').textContent = 'saving…'
-  const r = await post('/api/feedback/template', { features: fbTemplate.features })
-  btn.disabled = false
-  if (r.ok) {
-    fbTemplate = r.template
-    renderFbFeatureList()
-    $('#fbEditorMsg').textContent = '✓ saved'
-    setTimeout(() => { $('#fbEditorMsg').textContent = '' }, 2000)
-  } else {
-    $('#fbEditorMsg').textContent = '✗ ' + (r.error || 'save failed')
-  }
-}
-
-async function loadFeedbackResponses() {
-  $('#fbRespCount').textContent = 'loading…'
-  try {
-    const r = await fetch('/api/feedback/responses' + '?domain=' + DOMAIN)
-    const d = await r.json()
-    if (d.error) throw new Error(d.error)
-    $('#fbRespCount').textContent = d.submissions.length + ' response(s)'
-    renderFbStats(d.stats)
-    renderFbSubmissions(d.submissions)
-  } catch (e) {
-    $('#fbRespCount').textContent = 'failed to load'
-    $('#fbStats').innerHTML = '<div class="empty">' + esc(String(e)) + '</div>'
-  }
-}
-
-function renderFbStats(stats) {
-  const box = $('#fbStats')
-  box.innerHTML = ''
-  if (!stats.length) return
-  for (const s of stats) {
-    const row = el('div', 'fb-bar-row')
-    row.appendChild(el('div', 'fb-bar-label', s.label))
-    const track = el('div', 'fb-bar-track')
-    const fill = el('div', 'fb-bar-fill')
-    fill.style.width = (s.avg ? (s.avg / 5) * 100 : 0) + '%'
-    track.appendChild(fill)
-    row.appendChild(track)
-    row.appendChild(el('div', 'fb-bar-avg', s.avg ? s.avg.toFixed(1) + ' / 5 (' + s.count + ')' : '— (0)'))
-    box.appendChild(row)
-  }
-}
-
-function renderFbSubmissions(subs) {
-  const box = $('#fbSubmissionsList')
-  box.innerHTML = ''
-  if (!subs.length) { box.appendChild(el('div', 'empty', 'No submissions yet.')); return }
-  for (const s of subs) {
-    const card = el('div', 'fb-sub')
-    const head = el('div', 'fb-sub-head')
-    head.appendChild(el('span', 'fb-sub-email', s.email))
-    head.appendChild(el('span', 'muted', fmtIL(s.submittedAt)))
-    card.appendChild(head)
-    for (const a of s.answers) {
-      const feature = fbTemplate?.features.find((f) => f.id === a.featureId)
-      const label = feature ? feature.label : a.featureId + ' (removed question)'
-      const ans = el('div', 'fb-answer')
-      const scorePill = a.score != null ? '<span class="fb-score-pill">' + a.score + '/5</span> ' : ''
-      ans.innerHTML = scorePill + '<b>' + esc(label) + '</b>' + (a.text ? ' — ' + esc(a.text) : '')
-      card.appendChild(ans)
-    }
-    box.appendChild(card)
-  }
-}
-
 // ── GDPR tab ─────────────────────────────────────────────────────────────────
 // A curated, hand-ranked view over specific stubs in BOTH registries. The
 // severity tier and "why" text are editorial judgment (not derivable from
@@ -5511,7 +5181,7 @@ function renderFbSubmissions(subs) {
 // status and open-question count are fetched live from /api/bootstrap so
 // this never drifts out of sync with the registries the way a static
 // write-up would. Domain-independent on purpose — unlike Audio/Localization/
-// Suggestions/Feedback (APP_ONLY_TABS), this tab is relevant regardless of
+// Suggestions (APP_ONLY_TABS), this tab is relevant regardless of
 // which domain the main App/Backend switch currently shows.
 const GDPR_ITEMS = [
   { id: 'S-172', domain: 'app', sev: 'critical', friendly: 'Trainer Mode access control',
