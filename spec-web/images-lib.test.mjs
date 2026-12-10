@@ -77,3 +77,40 @@ describe('integration and completion', () => {
     expect(assetMeta(asset, e).completed).toBe(false)
   })
 })
+
+describe('art sets', () => {
+  it('resolves each group inside its own game folder, so Space Chase ids stay as they were', async () => {
+    const { SET_DIRS } = await import('./images-lib.mjs')
+    const { join } = await import('node:path')
+    expect(resolveImageId('player/ship_v1.png')).toBe(join(SET_DIRS.spacechase, 'player', 'ship_v1.png'))
+    expect(resolveImageId('prize/preview/duck_v1.webp')).toBe(join(SET_DIRS.craneclaw, 'prize', 'preview', 'duck_v1.webp'))
+    expect(resolveImageId('craneclaw/prize/duck_v1.png')).toBeNull()
+  })
+
+  it('catalogs exactly the files the Crane Claw game loads', async () => {
+    const { listImages } = await import('./images-lib.mjs')
+    const crane = (await listImages()).assets.filter((a) => a.set === 'craneclaw')
+    const expected = [
+      ...Array.from({ length: 10 }, (_, i) => `bg_${i + 1}`), 'machine', 'claw_open', 'claw_closed', 'claw_holding', 'chute', 'chute_active',
+      ...['teddy', 'rabbit', 'ball', 'robot', 'car', 'star', 'gift', 'duck', 'alien'].map((p) => `prize_${p}`),
+    ].map((n) => `public/images/craneclaw/${n}.webp`)
+    expect(crane.map((a) => a.target).sort()).toEqual(expected.sort())
+    expect(crane.every((a) => a.cataloged && a.title && a.triggers.length)).toBe(true)
+  })
+
+  it('gives every catalog asset the key its generator writes, with a subject generate.mjs cannot split', async () => {
+    const { IMAGE_CATALOG } = await import('./images-catalog.mjs')
+    const { ALL_GROUPS } = await import('../../tools/generate/spacechase-prompts.mjs')
+    for (const e of IMAGE_CATALOG) {
+      expect(ALL_GROUPS[e.group].vars, e.asset).toContain(e.subject)
+      expect(e.subject, e.asset).not.toMatch(/[,|]/)
+    }
+    expect(new Set(IMAGE_CATALOG.map((e) => e.asset)).size).toBe(IMAGE_CATALOG.length)
+  })
+
+  it('uses each game its own negative prompt (Crane Claw is top-down, Space Chase forbids that)', async () => {
+    const { composePrompt, NEG } = await import('../../tools/generate/spacechase-prompts.mjs')
+    expect(composePrompt('player', 'x', '').negative).toBe(NEG)
+    expect(composePrompt('prize', 'yellow rubber duck', '').negative).not.toContain('top view')
+  })
+})

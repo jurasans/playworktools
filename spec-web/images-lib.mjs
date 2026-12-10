@@ -1,23 +1,28 @@
 /**
- * spec-web "Images" tab plumbing: review of generated art candidates (Space Chase, WI-1).
- * Candidates: <GEN_DIR>/spacechase/<group>/<asset>_v<N>.png (+ optional preview/<same>.webp thumbnails),
+ * spec-web "Images" tab plumbing: review of generated art candidates (Space Chase, Crane Claw).
+ * Candidates: tools/generate/data/<game>/<group>/<asset>_v<N>.png (+ optional preview/<same>.webp thumbnails),
  * written by tools/generate/spacechase-art.mjs. One pick per asset is stored in images-state.json and
- * promoted into public/images/spacechase by tools/generate/spacechase-promote.mjs. Zero dependencies.
+ * promoted into public/images/<game> by tools/generate/<game>-promote.mjs. Zero dependencies.
  */
 import { resolve, dirname, extname, sep } from 'node:path'
 import { readdir, readFile, writeFile, rename, mkdir, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { IMAGE_CATALOG, CATALOG_BY_ASSET } from './images-catalog.mjs'
-import { composePrompt } from '../../tools/generate/spacechase-prompts.mjs'
+import { composePrompt, ALL_GROUPS, ART_SETS, setOfGroup } from '../../tools/generate/spacechase-prompts.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
 export const IMG_DIR = resolve(process.env.SPEC_WEB_IMAGES_DIR || resolve(ROOT, 'tools', 'generate', 'data', 'spacechase'))
+export const SET_DIRS = {
+  spacechase: IMG_DIR,
+  craneclaw: resolve(process.env.SPEC_WEB_CRANECLAW_IMAGES_DIR || resolve(IMG_DIR, '..', 'craneclaw')),
+}
+export const groupDir = (group) => resolve(SET_DIRS[setOfGroup(group)], group)
 export const DATA_DIR = resolve(process.env.SPEC_WEB_DATA_DIR || resolve(HERE, 'documentation', 'state'))
 export const IMG_STATE_FILE = resolve(DATA_DIR, 'images-state.json')
 export const IMG_QUEUE_FILE = resolve(DATA_DIR, 'images-gen-queue.json')
-export const GROUPS = ['player', 'enemy', 'asteroid', 'background']
+export const GROUPS = Object.keys(ALL_GROUPS)
 export const IMG_MIME = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg' }
 
 const FILE_RE = /^([a-z0-9_]+)_v(\d+)\.png$/
@@ -30,8 +35,8 @@ export function resolveImageId(id) {
   if (p.length === 3 && p[1] !== 'preview') return null
   const name = p[p.length - 1]
   if (!(extname(name).toLowerCase() in IMG_MIME) || name.includes('..')) return null
-  const abs = resolve(IMG_DIR, ...p)
-  return abs.startsWith(resolve(IMG_DIR, p[0]) + sep) ? abs : null
+  const abs = resolve(groupDir(p[0]), ...p.slice(1))
+  return abs.startsWith(groupDir(p[0]) + sep) ? abs : null
 }
 
 async function ls(dir) { try { return await readdir(dir) } catch { return [] } }
@@ -39,12 +44,12 @@ async function ls(dir) { try { return await readdir(dir) } catch { return [] } }
 export async function listImages() {
   const found = new Map()
   for (const group of GROUPS) {
-    const files = (await ls(resolve(IMG_DIR, group))).filter((f) => FILE_RE.test(f)).sort()
-    const previews = new Set(await ls(resolve(IMG_DIR, group, 'preview')))
+    const files = (await ls(groupDir(group))).filter((f) => FILE_RE.test(f)).sort()
+    const previews = new Set(await ls(resolve(groupDir(group), 'preview')))
     for (const f of files) {
       const [, key, n] = FILE_RE.exec(f)
       const webp = f.replace(/\.png$/, '.webp')
-      const st = await stat(resolve(IMG_DIR, group, f)).catch(() => null)
+      const st = await stat(resolve(groupDir(group), f)).catch(() => null)
       const list = found.get(`${group}/${key}`) || []
       list.push({ id: `${group}/${f}`, preview: previews.has(webp) ? `${group}/preview/${webp}` : `${group}/${f}`, variant: Number(n), sizeKB: st ? Math.round(st.size / 1024) : 0, mtime: st ? st.mtime.toISOString() : null })
       found.set(`${group}/${key}`, list)
@@ -55,8 +60,9 @@ export async function listImages() {
   const assets = keys.map((asset) => {
     const meta = CATALOG_BY_ASSET.get(asset)
     const [group, key] = asset.split('/')
+    const set = setOfGroup(group)
     return {
-      asset, group, key, cataloged: !!meta, title: meta?.title || key.replace(/_/g, ' '), subject: meta?.subject || key.replace(/_/g, ' '),
+      asset, set, group, key, target: meta?.file ? `public/images/${set}/${meta.file}` : null, cataloged: !!meta, title: meta?.title || key.replace(/_/g, ' '), subject: meta?.subject || key.replace(/_/g, ' '),
       file: meta?.file || null, triggers: meta?.triggers || [], candidates: (found.get(asset) || []).sort((a, b) => a.variant - b.variant),
     }
   })
@@ -169,30 +175,37 @@ export function setComplete(entry, complete) {
 }
 
 /**
- * IMG_DIR/selection.json: the metadata next to the assets themselves. An agent that has to put the art into the game reads it
+ * <game folder>/selection.json: the metadata next to the assets themselves. An agent that has to put the art into the game reads it
  * to see which versions are selected (status "selected" = chosen, not yet integrated), where they go, and what was already done.
  */
 export async function writeSelectionManifest() {
   const listing = await listImages()
   const state = await readImageState()
-  const assets = listing.assets.filter((a) => a.cataloged).map((a) => {
+  const out = {}
+  for (const set of Object.keys(ART_SETS)) out[set] = await writeSetManifest(set, listing, state)
+  return out
+}
+
+async function writeSetManifest(set, listing, state) {
+  const dir = SET_DIRS[set]
+  const assets = listing.assets.filter((a) => a.cataloged && a.set === set).map((a) => {
     const e = state.assets[a.asset] || {}
     const m = assetMeta(a, e)
     return {
-      asset: a.asset, title: a.title, group: a.group, target: a.file ? `public/images/spacechase/${a.file}` : null,
+      asset: a.asset, title: a.title, group: a.group, target: a.target,
       status: m.completed ? 'completed' : m.integrated ? 'integrated' : m.kept.length ? 'selected' : 'unselected',
-      selected: m.kept.map((id) => ({ id, source: `tools/generate/data/spacechase/${id}`, inUse: id === e.pick })),
+      selected: m.kept.map((id) => ({ id, source: `tools/generate/data/${set}/${id}`, inUse: id === e.pick })),
       multiSelect: !!e.multi, integratedAt: m.integratedAt, completedAt: m.completedAt,
       notes: notesFor(e) || null,
     }
   })
   const out = {
     generatedAt: new Date().toISOString(),
-    howToIntegrate: 'Assets with status "selected" are chosen and not yet in the game. Run `node tools/generate/spacechase-promote.mjs` (writes the in-use version of each to `target` and marks it integrated), commit the webp files, and wire any new asset into the game code. A person then presses Complete in spec-web Assets -> Images.',
+    howToIntegrate: `Assets with status "selected" are chosen and not yet in the game. Run \`node tools/generate/${set}-promote.mjs\` (add --dry-run to preview): it writes the in-use version of each to \`target\`, runs gen:assets and marks it integrated. Commit the webp files and wire any new asset into the game code. A person then presses Complete in spec-web Assets -> Images.`,
     assets,
   }
-  await mkdir(IMG_DIR, { recursive: true })
-  const file = resolve(IMG_DIR, 'selection.json')
+  await mkdir(dir, { recursive: true })
+  const file = resolve(dir, 'selection.json')
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await writeFile(tmp, JSON.stringify(out, null, 2) + '\n', 'utf8')
   await rename(tmp, file)

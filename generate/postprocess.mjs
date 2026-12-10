@@ -46,6 +46,7 @@ const DEFAULTS = {
   out:       path.join(__dirname, 'data', 'processed'),
   removeBg:  true,
   trim:      true,       // only applies when removeBg is true
+  pad:       true,       // remove-bg mode: false keeps the subject's own aspect ratio (wide frames) instead of a square canvas
   size:      512,        // no-remove-bg mode: max dimension. remove-bg mode: final square canvas.
   padPct:    0.06,        // remove-bg mode only: empty margin around the trimmed subject, as a fraction of --size
   fit:       'inside',    // sharp resize fit mode
@@ -67,6 +68,7 @@ function parseArgs(argv) {
       case '--no-remove-bg':  args.removeBg = false; break
       case '--trim':          args.trim = true; break
       case '--no-trim':       args.trim = false; break
+      case '--no-pad':        args.pad = false; break
       case '--size':          args.size = parseInt(next(), 10); break
       case '--pad-pct':       args.padPct = parseFloat(next()); break
       case '--fit':           args.fit = next(); break
@@ -93,6 +95,7 @@ Options:
   --trim              Trim the transparent margin after background removal (default,
                       ignored with --no-remove-bg)
   --no-trim           Skip trimming even in --remove-bg mode
+  --no-pad            --remove-bg mode: no square canvas, keep the subject's aspect ratio (max --size)
   --size <N>          --remove-bg mode: final square canvas size in px (default: ${DEFAULTS.size})
                       --no-remove-bg mode: max width/height, aspect ratio preserved
   --pad-pct <N>       --remove-bg mode only: empty margin around the trimmed subject,
@@ -138,6 +141,11 @@ async function processOne(srcPath, args) {
 
   // 2. Trim the transparent margin the cutout leaves around the subject.
   if (args.trim) working = await sharp(working).trim().toBuffer()
+
+  if (!args.pad) {
+    const free = sharp(working).resize(args.size, args.size, { fit: 'inside' })
+    return args.format === 'png' ? free.png({ compressionLevel: 9 }).toBuffer() : free.webp(args.quality ? { quality: args.quality } : { lossless: true }).toBuffer()
+  }
 
   // 3. Resize to fit within (size - padding), preserving aspect ratio, then
   //    pad to an exact square canvas so every icon shares the same framing.

@@ -27,10 +27,21 @@
  *               tools/generate/audio-gen-runner.mjs only when the sound has no line
  *               in tools/generate/vars/sfx-*.txt).
  *   seconds     fallback clip length for the same purpose.
+ *   musicTemplate  optional music prompt template; replaces the ambient one and keeps the energy words in promptDesc.
  */
 
 const GAME_LAND = { device: 'galaxy-s25', orientation: 'landscape' }
 const TEST_PORT = { device: 'galaxy-s25', orientation: 'portrait' }
+
+const MUSIC_REQUESTS = {
+  spacechase: { wi: 'WI-2', note: 'Background music for Space Chase (S-307): review the generated candidates, Keep one and Complete it so it is promoted.' },
+  craneclaw: { wi: 'WI-6', note: 'Crane Claw has no music file yet: playful, light, energetic arcade loop that does not distract. Review the candidates, Keep one and have it promoted.' },
+}
+
+// The shared music template asks for calm ambient pads; a game that has to be energetic brings its own (same smooth, warm, no-chiptune rules).
+const MUSIC_TEMPLATES = {
+  craneclaw: '{{VAR}}, instrumental game background music, playful and light, clean modern production, seamless loop, no speech',
+}
 
 export const CATALOG = [
   // ── SFX (public/audio/sfx) ────────────────────────────────────────────────
@@ -198,6 +209,50 @@ export const CATALOG = [
     promptDesc: 'soft descending two-note synth chime, gentle relaxing sci-fi cue, calm', seconds: 1.0,
   },
 
+  // ── Crane Claw cues ──
+  {
+    name: 'crane_claw_close', kind: 'sfx', title: 'Crane Claw — claw closes',
+    triggers: ['Crane Claw: pressure reaches Target Force and the claw closes'],
+    screens: [],
+    request: { wi: 'WI-6', note: 'Placeholder: the live file is currently a copy of `ship_shrink`. Generate options and pick its own sound.' },
+    promptDesc: 'short soft mechanical clamp, small metal claw snapping shut with a light servo click, toy machine, crisp', seconds: 1.0,
+  },
+  {
+    name: 'crane_pickup', kind: 'sfx', title: 'Crane Claw — prize picked up',
+    triggers: ['Crane Claw: the closed claw takes a prize'],
+    screens: [],
+    request: { wi: 'WI-6', note: 'Placeholder: the live file is currently a copy of `pickup`. Generate options and pick its own sound.' },
+    promptDesc: 'short cheerful rising pop with a light sparkle, soft toy grabbed, positive', seconds: 1.0,
+  },
+  {
+    name: 'crane_drop', kind: 'sfx', title: 'Crane Claw — prize dropped',
+    triggers: ['Crane Claw: pressure falls below Target Force while carrying and the prize drops (-50). Must be clearly unlike the delivery cue'],
+    screens: [],
+    request: { wi: 'WI-6', note: 'Placeholder: the live file is currently a copy of `stuck`. Generate options and pick its own sound.' },
+    promptDesc: 'short falling slide whistle ending in a soft dull toy thump, oops, descending, gently negative', seconds: 1.0,
+  },
+  {
+    name: 'crane_delivery', kind: 'sfx', title: 'Crane Claw — prize delivered',
+    triggers: ['Crane Claw: a carried prize reaches the chute. Must be clearly unlike the drop cue'],
+    screens: [],
+    request: { wi: 'WI-6', note: 'Placeholder: the live file is currently a copy of `test_complete`. Generate options and pick its own sound.' },
+    promptDesc: 'bright ascending bell chime with coins and sparkle, happy reward, rising major notes', seconds: 1.5,
+  },
+  {
+    name: 'crane_chute_move', kind: 'sfx', title: 'Crane Claw — chute moves',
+    triggers: ['Crane Claw: the chute moves to a new spot after a delivery'],
+    screens: [],
+    request: { wi: 'WI-6', note: 'Placeholder: the live file is currently a copy of `test_transition`. Generate options and pick its own sound.' },
+    promptDesc: 'short soft motorised sliding whirr with a small click at the end, toy machine part moving, neutral', seconds: 1.0,
+  },
+  {
+    name: 'crane_stage_complete', kind: 'sfx', title: 'Crane Claw — stage complete',
+    triggers: ['Crane Claw: the third delivery of a stage lands and the stage animation plays'],
+    screens: [],
+    request: { wi: 'WI-6', note: 'Placeholder: the live file is currently a copy of `level_up`. Generate options and pick its own sound.' },
+    promptDesc: 'joyful short celebration jingle, rising bells and soft brass flourish with confetti sparkle', seconds: 1.8,
+  },
+
   // ── Music (public/audio/music) — one looping bed per game ────────────────
   ...[
     ['asteroid', 'Asteroid', 'space tunnel flight, floating spacey pads, steady soft pulse', true],
@@ -212,6 +267,7 @@ export const CATALOG = [
     ['bilateral', 'Bilateral Training (two-ball game, behind the VITE_TWO_BALL_GAMES flag)', 'balanced symmetrical flowing groove, calm focused, gentle left-right pulse', false],
     ['teamrocket', 'Team Rocket (two-ball game, behind the VITE_TWO_BALL_GAMES flag)', 'cooperative space launch, building pads and pulse, hopeful, teamwork', false],
     ['spacechase', 'Space Chase', 'calm modern space-arcade drift, soft synth pads, gentle steady pulse, not frantic', false],
+    ['craneclaw', 'Crane Claw', 'playful light energetic toy-machine fun, bouncy marimba and pizzicato, hand claps, cheerful mid-tempo, not distracting', false],
   ].map(([name, game, promptDesc, hasShot]) => ({
     name, kind: 'music', title: `${game} — background music`,
     triggers: [
@@ -219,7 +275,8 @@ export const CATALOG = [
       'Games only — never menus/login. Sensor Panel "Music" toggle mutes/unmutes it live; defaults OFF (pre-launch migration)',
     ],
     screens: hasShot ? [{ screen: 'game-playing', ...GAME_LAND, note: 'Asteroid mid-game' }] : [],
-    request: name === 'spacechase' ? { wi: 'WI-2', note: 'Background music for Space Chase (S-307): review the generated candidates, Keep one and Complete it so it is promoted.' } : null,
+    request: MUSIC_REQUESTS[name] || null,
+    musicTemplate: MUSIC_TEMPLATES[name],
     promptDesc: `${promptDesc}, smooth warm high-fidelity background loop, no vocals`, seconds: 12,
   })),
 ]

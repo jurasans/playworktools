@@ -946,7 +946,7 @@
         </div>
       </section>
 
-      <!-- IMAGES — Space Chase art, laid out like Audio: one card per asset with where it is used, candidates with Keep/Reject,
+      <!-- IMAGES — Space Chase and Crane Claw art, laid out like Audio: one card per asset with where it is used, candidates with Keep/Reject,
            notes, and a "Generate new options" queue that tools/generate-runner.mjs consumes on the host -->
       <section class="subpanel" id="p-assets-images">
         <div class="au-wrap">
@@ -4897,14 +4897,14 @@ function gqPaint(box) {
 }
 setInterval(() => { if (!document.hidden && ($('#p-assets-audio').classList.contains('on') || $('#p-assets-images').classList.contains('on'))) gqRefresh() }, 3000)
 
-// ── Images tab: Space Chase art, laid out like the Audio tab (images-lib.mjs, images-catalog.mjs) ──────────────
-// Candidates are written by tools/generate/spacechase-art.mjs; a single-asset "Generate new options" only APPENDS A JOB to
+// ── Images tab: Space Chase and Crane Claw art, laid out like the Audio tab (images-lib.mjs, images-catalog.mjs) ──────────────
+// Candidates are written by tools/generate/spacechase-art.mjs (both games); a single-asset "Generate new options" only APPENDS A JOB to
 // documentation/state/images-gen-queue.json, which tools/generate-runner.mjs consumes on the host. Keep is exclusive per asset
-// unless multi-select is on; the in-use kept version is what tools/generate/spacechase-promote.mjs writes into
-// public/images/spacechase and marks integrated (also recorded in data/spacechase/selection.json for the agent). Complete clears
+// unless multi-select is on; the in-use kept version is what tools/generate/<game>-promote.mjs writes into
+// public/images/<game> and marks integrated (also recorded in data/<game>/selection.json for the agent). Complete clears
 // an integrated asset from this tab.
 let imgLoaded = false, imData = null, imState = { assets: {} }, imFilter = 'all', imJobSig = '', imTimer = null
-const IM_FILTERS = [['all', 'To do'], ['player', 'Player'], ['enemy', 'Enemy'], ['asteroid', 'Asteroids'], ['background', 'Backgrounds'], ['keep', 'Kept'], ['reject', 'Not kept'], ['completed', 'Completed']]
+const IM_FILTERS = [['all', 'To do'], ['spacechase', 'Space Chase'], ['craneclaw', 'Crane Claw'], ['player', 'Player'], ['enemy', 'Enemy'], ['asteroid', 'Asteroids'], ['background', 'Space backgrounds'], ['scene', 'Crane backgrounds'], ['machine', 'Machine'], ['claw', 'Claw'], ['chute', 'Chute'], ['prize', 'Prizes'], ['keep', 'Kept'], ['reject', 'Not kept'], ['completed', 'Completed']]
 
 function ensureImagesLoaded() {
   if (!imgLoaded) { imgLoaded = true; loadImages() }
@@ -4936,7 +4936,7 @@ function imCandidateBox(a, c, group) {
   const st = imCand(a.asset, c.id)
   const d0 = st.decision === 'keep' ? 'keep' : 'reject'
   const box = el('div', 'au-cand d-' + d0)
-  const img = el('img', 'img-cand-img' + (a.group === 'background' ? ' wide' : '')); img.loading = 'lazy'; img.alt = a.title
+  const img = el('img', 'img-cand-img' + (['background', 'scene', 'machine'].includes(a.group) ? ' wide' : '')); img.loading = 'lazy'; img.alt = a.title
   img.src = '/api/images/file?id=' + encodeURIComponent(c.preview)
   const rec = { img, caption: `${a.title} · v${c.variant}` }; group.push(rec)
   img.onclick = () => openLightboxGroup(group, group.indexOf(rec))
@@ -4996,10 +4996,10 @@ function imPaintMeta(a) {
 function imCard(a) {
   const kept = imKept(a)
   const card = el('div', 'au-card d-' + (kept ? 'keep' : 'reject'))
-  card.dataset.asset = a.asset; card.dataset.group = a.group; card.dataset.decision = kept ? 'keep' : 'reject'; card.dataset.completed = a.meta?.completed ? '1' : ''
+  card.dataset.asset = a.asset; card.dataset.set = a.set; card.dataset.group = a.group; card.dataset.decision = kept ? 'keep' : 'reject'; card.dataset.completed = a.meta?.completed ? '1' : ''
   const head = el('div', 'au-head')
   head.appendChild(el('strong', null, a.title))
-  head.appendChild(el('span', 'au-name', a.file ? `→ public/images/spacechase/${a.file}` : a.key))
+  head.appendChild(el('span', 'au-name', a.target ? `→ ${a.target}` : a.key))
   head.appendChild(el('span', 'tag note', a.group))
   // Multi-select: small switch in the header corner, quiet until it is on.
   const sw = el('label', 'im-multi'); sw.title = 'Allow keeping several versions of this asset (the latest kept one is the one the game uses)'
@@ -5090,7 +5090,7 @@ function imPaintJobSlot(card, asset) {
 function imApplyFilter() {
   for (const card of document.querySelectorAll('#imGrid .au-card')) {
     const d = card.dataset.decision, done = !!card.dataset.completed
-    card.hidden = imFilter === 'completed' ? !done : done || !(imFilter === 'all' || imFilter === card.dataset.group || imFilter === d)
+    card.hidden = imFilter === 'completed' ? !done : done || !(imFilter === 'all' || imFilter === card.dataset.set || imFilter === card.dataset.group || imFilter === d)
   }
   document.querySelectorAll('#imFilters .filter-chip').forEach((b) => b.classList.toggle('active', b.dataset.f === imFilter))
   if (!imData) return
@@ -5164,7 +5164,7 @@ async function loadImages() {
       fl.appendChild(b)
     }
     $('#imMeta').textContent = d.exists
-      ? `Space Chase art. Candidates in ${d.dir}; the agent reads ${d.dir}/selection.json to see what is selected. After choosing, it runs node tools/generate/spacechase-promote.mjs, which marks assets integrated; then press Complete.`
+      ? `Space Chase and Crane Claw art. Candidates in tools/generate/data/<game>; the agent reads that folder's selection.json to see what is selected. After choosing, it runs node tools/generate/spacechase-promote.mjs or craneclaw-promote.mjs, which marks assets integrated; then press Complete.`
       : `No generated candidates found in ${d.dir}.`
     for (const a of d.assets) grid.appendChild(imCard(a))
     imApplyFilter(); imRenderJobs(); gqRefresh()

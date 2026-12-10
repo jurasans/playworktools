@@ -1,5 +1,6 @@
 // Prompt templates for the Space Chase art, shared by spacechase-art.mjs (generation) and spec-web's Images tab (which shows the
 // prompt a "Generate new options" round will use). Plain data and string handling only, so both can import it.
+import { GROUPS as CRANE_GROUPS } from './craneclaw-prompts.mjs'
 
 export const NEG = 'turnaround sheet, multiple views, concept sheet, top view, front view, ground, mountains, landscape, horizon, lake, trees, grass, text, letters, watermark, logo, signature, frame, border, grid, collage, multiple objects, human, weapons, guns, lasers, missiles, flames everywhere, explosion, blurry, photo, 3d render, harsh neon, strobing'
 export const SPRITE = 'single object centered, 2D side-view game sprite, calm modern space arcade style, flat vector illustration with soft shading, clean outlines, plain white background, no text'
@@ -27,6 +28,11 @@ export const GROUPS = {
   },
 }
 
+// Group names are unique across games, so an id like '<group>/<file>' says which game's folder it lives in and old ids stay valid.
+export const ALL_GROUPS = { ...GROUPS, ...CRANE_GROUPS }
+export const ART_SETS = { spacechase: Object.keys(GROUPS), craneclaw: Object.keys(CRANE_GROUPS) }
+export const setOfGroup = (group) => Object.keys(ART_SETS).find((s) => ART_SETS[s].includes(group)) || null
+
 // "no wings", "too many flames", "I don't like the red", "remove the stripes" describe what to leave out. Image models do better
 // with that as negative-prompt terms than as sentences in the positive prompt, so such clauses are moved over; the rest is kept
 // as positive wording.
@@ -46,13 +52,14 @@ export function splitNotes(notes) {
 
 /** The prompt a round for `subject` in `group` uses, with the person's notes folded in. `rewrite` ({positive, negative, source}) replaces the rule-based split. */
 export function composePrompt(group, subject, notes, rewrite = null) {
-  const g = GROUPS[group]
+  const g = ALL_GROUPS[group]
   if (!g) throw new Error(`unknown group ${group}`)
+  const neg = g.neg || NEG
   const { positive, negative } = rewrite ? { positive: rewrite.positive || '', negative: rewrite.negative || '' } : splitNotes(notes)
   const base = g.prompt.replaceAll('{{VAR}}', subject)
   return {
     positive: positive ? `${base}, ${positive}` : base,
-    negative: negative ? `${NEG}, ${negative}` : NEG,
+    negative: negative ? `${neg}, ${negative}` : neg,
     template: positive ? `${g.prompt}, ${positive}` : g.prompt,
     extraPositive: positive, extraNegative: negative, source: !String(notes || '').trim() ? 'none' : rewrite?.source || 'rules',
   }

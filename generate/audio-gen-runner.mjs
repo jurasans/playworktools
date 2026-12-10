@@ -200,6 +200,8 @@ async function promote() {
     if (p.others.length) console.log(`  note   : ${p.others.length} other kept candidate(s) not promoted (one per run): ${p.others.join(', ')}`)
     if (DRY) continue
     if (hadLive) { mkdirSync(dirname(backup), { recursive: true }); copyFileSync(p.dest, backup) }
+    // A game's first track trips the app's no-music allowlist test until its entry is removed, so say so before the red output.
+    else if (p.kind === 'music') warn(`${p.name}: first track for this game — remove it from NO_MUSIC in src/assets/assetManifest.test.ts, or the validation below fails`)
     mkdirSync(dirname(p.dest), { recursive: true })
     copyFileSync(p.src, p.dest)
     await updateState((s) => {

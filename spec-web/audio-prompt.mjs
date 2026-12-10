@@ -70,7 +70,7 @@ export function buildPrompt(job, rewrite = null) {
   if (job.promptOverride) desc = oneLine(job.promptOverride, 800)
   else {
     const scrubbed = baseDesc.replace(SCRUB_RE, '')
-    desc = kind === 'music'
+    desc = kind === 'music' && !cat?.musicTemplate
       ? oneLine('soft ambient pleasant modern soundscape, ' + scrubbed.replace(ENERGY_RE, ''), 400)
       : oneLine(scrubbed, 400)
     const extras = [...counter, ...keptNotes]
@@ -78,7 +78,7 @@ export function buildPrompt(job, rewrite = null) {
   }
 
   const template = kind === 'music'
-    ? (readIfExists(join(VARS_DIR, 'music-style-prompt-v2.txt')) || MUSIC_STYLE_FALLBACK)
+    ? cat?.musicTemplate || (readIfExists(join(VARS_DIR, 'music-style-prompt-v2.txt')) || MUSIC_STYLE_FALLBACK)
     : SFX_SOFT_TEMPLATE
   const baseNeg = kind === 'music' ? (readIfExists(join(VARS_DIR, 'music-negative-prompt.txt')) || MUSIC_NEGATIVE_FALLBACK) : SFX_NEGATIVE_BASE
   const negative = [baseNeg, ...extraNeg].join(', ')

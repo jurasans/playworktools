@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Host-side runner for the spec-web "Images" tab (Space Chase art).
+ * Host-side runner for the spec-web "Images" tab (Space Chase and Crane Claw art).
  *
  * spec-web (often a Docker container) cannot drive the host's docker/GPU, so the tab only APPENDS JOBS to
  * tools/spec-web/documentation/state/images-gen-queue.json. This script consumes that queue:
@@ -17,9 +17,9 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
-import { resolve, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { IMG_DIR, readImageQueue, updateImageQueue } from '../spec-web/images-lib.mjs'
+import { IMG_DIR, groupDir, readImageQueue, updateImageQueue } from '../spec-web/images-lib.mjs'
 import { composePrompt } from './spacechase-prompts.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -66,7 +66,7 @@ async function processJob(job) {
     log(`job ${job.id} FAILED`)
     return
   }
-  const dest = resolve(IMG_DIR, job.group)
+  const dest = groupDir(job.group)
   mkdirSync(dest, { recursive: true })
   const key = job.asset.split('/')[1]
   const taken = readdirSync(dest).map((f) => new RegExp(`^${key}_v(\\d+)\\.png$`).exec(f)).filter(Boolean).map((m) => Number(m[1]))

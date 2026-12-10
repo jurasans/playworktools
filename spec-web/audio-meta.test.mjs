@@ -39,3 +39,23 @@ describe('audio integration meta', () => {
     expect(m.prompt.negative).toContain('shrill')
   })
 })
+
+describe('Crane Claw sounds', () => {
+  it('lists the cues and a music track that has no live file yet', async () => {
+    const { listAudio } = await import('./audio-lib.mjs')
+    const { sounds } = await listAudio()
+    for (const n of ['claw_close', 'pickup', 'drop', 'delivery', 'chute_move', 'stage_complete']) {
+      expect(sounds.find((s) => s.name === `crane_${n}`), n).toMatchObject({ kind: 'sfx', cataloged: true, request: { wi: 'WI-6' } })
+    }
+    expect(sounds.find((s) => s.name === 'craneclaw')).toMatchObject({ kind: 'music', cataloged: true, request: { wi: 'WI-6' } })
+    expect(audioMeta('craneclaw', 'music', entry({ decision: 'keep' }), false).integrated).toBe(false)
+  })
+  it('keeps the energetic wording for its music while other games stay ambient', async () => {
+    const { buildPrompt } = await import('./audio-prompt.mjs')
+    const crane = buildPrompt({ name: 'craneclaw', kind: 'music' })
+    expect(crane.desc).toContain('playful light energetic')
+    expect(crane.desc).not.toContain('ambient')
+    expect(crane.template + crane.desc).not.toMatch(/chiptune|8-bit|retro/)
+    expect(buildPrompt({ name: 'carride', kind: 'music' }).desc).toContain('soft ambient')
+  })
+})
