@@ -1,0 +1,282 @@
+{
+  "id": "WI-7",
+  "domain": "app",
+  "status": "done",
+  "title": "Customer report (S-347): a fourth tab, Customer report, beside Balls, Customers  (+1 more)",
+  "createdBy": "Tomer",
+  "createdAt": "2026-12-16T13:42:02.382Z",
+  "changes": [
+    {
+      "doc": "spec/backend-and-feedback",
+      "title": "Backend (playwork-backend) & customer feedback tool",
+      "by": [
+        "Tomer"
+      ],
+      "hunks": [
+        {
+          "aStart": 121,
+          "bStart": 121,
+          "lines": [
+            {
+              "t": " ",
+              "s": "- **Database role:** `playwork_manage` (created by `setup_role`, one DDL per transaction): SELECT on licenses, sensors, customers; UPDATE only on `licenses(license_type)` and `sensors(license_id, device_id, customer_id)`; INSERT, UPDATE on customers. No DELETE, no users/devices. DSQL accepts column-level UPDATE grants (verified on stage) and refuses schema grants on `public` (not needed)."
+            },
+            {
+              "t": " ",
+              "s": "- **Reads:** the Balls box matches partial text, any letter case, in the ball id (`:` and `-` ignored there), license id, device id and customer id, sorted alphabetically by ball id; the Customers box is also case-insensitive, 2+ characters (empty lists all), at most 200 rows; customers by id and `invoice_no`, shown as full rows; the customer's id is its name."
+            },
+            {
+              "t": "+",
+              "s": "- **Customer report (S-347):** a fourth tab, *Customer report*, beside Balls, Customers and Metrics. One read (`customer_report`, fixed SQL, no caller text) returns a row per customer id with its balls by API tag (v1 = `version` empty or 1, v2 = 2, v3 = 3 and above, the same rule as the balls' v1/v2/v3 tag) and the total, plus customers in `customers` with no ball (all zero) and one *(no customer)* row for balls with an empty `customer_id`. Ids are grouped exactly as stored, so two spellings of one name stay two rows and the typo shows. The page sorts by total (largest first, *(no customer)* always last), with a totals row; filtering (any case), column sorting and *Download CSV* happen in the page, not the database, and *Refresh* reads again. Clicking a customer opens the Balls tab searched by that name. Read-only and audited like the other reads."
+            },
+            {
+              "t": " ",
+              "s": "- **License tier:** the page shows only the license id (in prod the id implies the tier); the `set_tier` script action still exists and is tested but has no control on the page."
+            },
+            {
+              "t": " ",
+              "s": "- **Writes (closed list, one transaction, all-or-nothing):** create new balls (`create_sensor`: ball id as a MAC, license, optional customer; inserts only `id`, `license_id`, `customer_id`; up to 200 per request; the Create new balls dialog has rows with a license dropdown defaulting to the lowest tier and a customer autocomplete that can also create a customer, plus a comma-list field that fills the rows; Submit goes through the same preview and Yes/No), move a ball to another existing license, clear a ball's device, set/unset a ball's customer, create a customer, edit customer columns except `id`. Every change carries the value the person saw; a row that changed since is refused (`stale`). Conflicts (OC000) are retried up to 3 times. Out of scope: creating licenses, importing balls, name/size edits, any delete, CSV export, clearing user emails."
+            }
+          ]
+        },
+        {
+          "aStart": 193,
+          "bStart": 194,
+          "lines": [
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": " ",
+              "s": "**Dev build running in Chrome (spec-web, served at `/web-build/` on the tool's own origin):** `npm run build:web-dev` (`tools/build/build-web-dev.mjs`, host side, also a step of `nightly-run.mjs`) builds the app with `vite build` into `tools/spec-web/documentation/state/webapp/app/` (dev channel: never reports analytics or crashes; `VITE_SENSOR_TARGET=web-ble`). The build sets `VITE_BASE=/web-build/` (`vite.config.ts` `base`, default `/` for every other build) and `App.tsx`'s `BrowserRouter` takes `basename` from `import.meta.env.BASE_URL`; `GlobalSensorPill` strips that base before looking up the Help article. `server.mjs` serves it behind the tool's normal login gate, same origin, so https through the tunnel (which Web Bluetooth needs) and the session cookie work with no second port, hostname or token. The app hard-codes root paths for its `public/` files (`/images/`, `/audio/`, `/videos/`; ~92 literals); the tool uses none of those prefixes, so `server.mjs` maps them to the same build folder (`isWebAppPath()` / `serveWebApp()`), unauthenticated requests redirect to `/login`. ONE build serves both sensor modes: it is built with `VITE_ALLOW_RUNTIME_MOCK=true`, so `src/utils/runtimeMock.ts` reads `?mock=1` (three fake balls, no hardware or network) or `?mock=0` (real Web Bluetooth) when the module loads, keeps the choice in `localStorage` (`pw_mock_sensor`) and `isMockMode()` honours it; any build without that flag ignores it. Admin sees Downloads -> Web build with \"Open with a real ball\" / \"Open with mock balls\" buttons (they open `/web-build/?mock=0|1`), the build time and commit."
+            },
+            {
+              "t": "+",
+              "s": ""
+            },
+            {
+              "t": "+",
+              "s": "**Refreshing the web build (S-348):** the Web build card shows **Last refreshed** (when the served build was made) on its own line, and the commit plus how many files were uncommitted, since every build is of the working tree as it is. Admin's **Rebuild from working tree** button runs `build-web-dev.mjs` on the host (`/api/webapp/rebuild`; in Docker through the host-runner's `/webapp/rebuild`, log in `state/webapp/rebuild.log`); the card polls while it runs and a failed build leaves the previous one served. The script itself writes the progress file (`state/webapp/rebuild.json`: running, startedAt, finishedAt, ok; a `running` older than 30 min counts as dead) and the manifest's `builtAt`/`uncommitted`, so all three paths that build it update the card the same way: the button, the nightly's `web-build` stage (which the finish-ready-stubs run also runs as its Step 5), and the work item develop run's verify step (`npm run build:web-dev`)."
+            },
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": " ",
+              "s": "**Tester role (spec-web login):** account `test` (role `tester`; credentials in `USERS` in `server.mjs`). A tester sees nothing of the spec tool: `testerAllowed()` permits only `isWebAppPath()` (the app and its art), every other page redirects to `/web-build/` and every other API returns 403; signing in lands straight in the app (the login page itself is titled just \"PLAYWORK\"). A tester picks mock vs real with `?mock=1` / `?mock=0` on the app URL (default real Web Bluetooth)."
+            }
+          ]
+        }
+      ],
+      "added": 3,
+      "removed": 0
+    },
+    {
+      "doc": "spec/sound-music",
+      "title": "Sound & music",
+      "by": [
+        "Tomer"
+      ],
+      "hunks": [
+        {
+          "aStart": 63,
+          "bStart": 63,
+          "lines": [
+            {
+              "t": " ",
+              "s": "**spec-web Audio tab (S-235):** `tools/spec-web` has an Audio tab (`/assets/audio`, under the **Assets** super-tab — Audio/Images/Localization — hidden under the Backend switch) that lists every sound in `public/audio/{sfx,music}` plus generation candidates/versions found under `tools/generate/data/` (only folders containing audio). Each card has a player, activation details (`tools/spec-web/audio-catalog.mjs`, from the trigger table above), matching e2e screenshots from `e2e-artifacts/` when relevant, a Keep/Reject decision, a feedback box, and a \"Generate N new options\" control. State lives in `tools/spec-web/documentation/state/audio-state.json` (decisions, feedback, per-candidate decisions) and requests in `documentation/state/audio-gen-queue.json` — every spec-web state/data file was consolidated under `tools/spec-web/documentation/` in one pass (see the note under *Encryption at Rest*'s neighboring S-248 writeup for the `documentation/feedback/` tracked half of this); the schema and how feedback feeds prompts are documented in `tools/spec-web/README.md`. Endpoints: `GET /api/audio`, `GET|HEAD /api/audio/file` (Range, id-validated), `GET|PUT /api/audio/state`, `POST /api/audio/generate` (count 1–10, 409 if a job is already queued/running), `POST /api/audio/generate/cancel`. Spec-web is a Docker service and never drives generation itself: `tools/generate/audio-gen-runner.mjs` (host side; `--dry-run`, `--watch`, `--job`, `--promote [--name]`) picks queued jobs, builds the prompt from the sound's `vars/*.txt` line + stored feedback, runs `generate-sound.mjs --variants N` into `audio-output/spec-web-jobs/<id>/`, and `--promote` copies the newest *kept* candidate over the live file, moving the old one to `data/versions/<name>/vN.mp3`, then regenerates the asset manifest and runs `assetManifest.test.ts` to validate. **Verified** against a local server (curl, Browser pane desktop + mobile, dry-runs, real `--promote` runs — see below); **never run** against real Docker/GPU generation on this machine before the pass described below, and spec-web itself not tested inside the container. `vars/music-style-prompt-v2.txt`, `music-negative-prompt.txt`, `game-music-7-v2.txt` (mentioned under Sound & Music) don't exist in `tools/generate/vars/`, so the runner uses built-in music-prompt fallbacks and `test_transition`/`test_complete` have no vars line either — review the catalog's fallback descriptions. The e2e screenshot matrix only covers Asteroid, so most sounds show no screenshot. Every bundled sound has a catalog entry (the four Space Chase cues and the four two-ball music loops included); a card whose live file is byte-identical to another sound's shows a \"Same audio file as …\" warning, because those are stand-in copies that still need their own generated clip. A single-variant generation writes `<name>.mp3` without a `_vN` suffix, and the runner accepts both."
+            },
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": "-",
+              "s": "**Audio tab mirrors the Images tab (follow-up):** a sound's notes are rewritten into prompt wording by the Claude CLI on the host (Sonnet 5.5, medium effort; `images-rewrite.mjs` with `kind: 'audio'`, rule-based `COMPLAINTS` matching as the fallback) and cached in the sound's state `rewrite`; the card shows the prompt the next round will use in a foldout, and the job snapshots `extraPositive`/`extraNegative`/`extraSource`. A small multi-select switch lifts the one-keep rule (the newest keep is the one promoted). `--promote` marks the sound integrated and writes `audio-output/selection.json` for the agent; the Complete button works only once integrated (keeping the live file counts as integrated), moves the card to the Completed filter, and has Reopen. Art and audio share one generation queue: the tabs show what is running and what waits, jobs can be moved up or to the front (`priority`), and `tools/generate/gen-queue-runner.mjs` runs them in that order, keeping ComfyUI up and unloading the models when the queue is empty. Queue auto-runs it. Rejecting a generated clip turns the button into a bouncing bin for a few seconds; a second click (or a double click) deletes the clip for good (`POST /api/audio/candidate/delete`, never the live file).  "
+            },
+            {
+              "t": "+",
+              "s": "**Audio tab mirrors the Images tab (follow-up):** a sound's notes are rewritten into prompt wording by the Claude CLI on the host (Sonnet 5.5, medium effort; `images-rewrite.mjs` with `kind: 'audio'`, rule-based `COMPLAINTS` matching as the fallback) and cached in the sound's state `rewrite`; the card shows the prompt the next round will use in a foldout, and the job snapshots `extraPositive`/`extraNegative`/`extraSource`. A small multi-select switch lifts the one-keep rule (the newest keep is the one promoted). `--promote` marks the sound integrated and writes `audio-output/selection.json` for the agent; the Complete button works only once integrated (keeping the live file counts as integrated), moves the card to the Completed filter, and has Reopen. Art and audio share one generation queue: the tabs show what is running and what waits, jobs can be moved up or to the front (`priority`), and `tools/generate/gen-queue-runner.mjs` runs them in that order, keeping ComfyUI up and unloading the models when the queue is empty. The queue needs no button: the host-runner starts `gen-queue-runner.mjs` with itself, restarts it if it stops (a local port lock keeps it to one), and it polls the queue every few seconds. A job whose runner crashes is marked failed so the next one runs. On the Images and Audio tabs the filters, queue and jobs list stay on screen while only the cards scroll (on a phone the whole page scrolls); cards are small with usage details, prompt and candidates folded; the queue (4 a page) and jobs list (8 a page) are paged; every queued and past job has a **prompt** button showing the full prompt and left-out terms sent to the model (rebuilt from the job when none was recorded). Rejecting a generated clip turns the button into a bouncing bin for a few seconds; a second click (or a double click) deletes the clip for good (`POST /api/audio/candidate/delete`, never the live file).  "
+            },
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": " ",
+              "s": "**No \"undecided\" — only one KEEP per sound (follow-up):** a file or candidate is `keep` or `reject`; anything not explicitly kept (including a stale legacy `undecided`) reads as rejected everywhere. `enforceSingleKeep()` (`audio-lib.mjs`) is called server-side by the `PUT /api/audio/state` handler whenever a decision is set to `keep` — it atomically flips whatever else (the live file, or any other candidate) was kept for that same sound back to `reject`, so at most one thing is ever kept per sound and two clients racing can't leave two kept. The Audio tab's whole card outline reflects the aggregate: solid green the instant anything for that sound is kept, red once everything for it is rejected — verified live in the browser (keeping a candidate turns the card green and flips the live file's own buttons to Reject). The \"Candidates & versions\" `<details>` disclosure was also restyled from plain text into a visible gold pill CTA with a rotating chevron, since it's the only way to reach the actual review UI and was easy to miss."
+            }
+          ]
+        }
+      ],
+      "added": 1,
+      "removed": 1
+    }
+  ],
+  "analysis": {
+    "summary": "Tomer documented three things already built in the separate tools tree. (1) The Manage tool's fourth tab, Customer report (S-347, in-qa): one fixed-SQL read of balls per customer by API tag with page-side filter, sort, CSV and click-through to Balls. (2) Refreshing the spec-web dev web build (S-348, in-qa): Last refreshed line, commit + uncommitted count, Rebuild from working tree button, and a progress file the build script writes itself. (3) The Audio/Images tab queue follow-up: the host-runner keeps gen-queue-runner.mjs running (port lock, restart, crashed jobs marked failed), fixed filters/queue/jobs with scrolling cards, paged queue (4) and jobs (8), and a prompt button per job. The code does what the text says in all three, so this is documentation only. Only small cross-reference fixes are needed in the same file: the Ask panel line still lists three tabs, and the writes bullet says CSV export is out of scope.",
+    "impact": [
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manage tool → Ask side panel (line ~141, 'the Balls/Customers/Metrics tabs stay as they are')",
+        "why": "The sibling sweep on the tab names found this list of the manage page's tabs. It needs Customer report added, or it becomes untrue next to the new bullet."
+      },
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manage tool → Writes bullet ('Out of scope: ... CSV export')",
+        "why": "This reads as if the tool has no CSV at all, but the new report has a page-side Download CSV. The fix is to scope that line to the write/export actions, or to say the report's CSV is a page-side export of an existing read."
+      },
+      {
+        "file": "docs/spec/structure-and-build.md",
+        "sections": "Nightly → Workers, the `web-build` stage (line ~169)",
+        "why": "The new S-348 text says the nightly's web-build stage updates the Web build card through build-web-dev.mjs's own progress file. Where the stage is described, it needs a short pointer to *Refreshing the web build*. Optional, one clause."
+      },
+      {
+        "file": "docs/spec/sound-music.md",
+        "sections": "Audio tab mirrors the Images tab (follow-up)",
+        "why": "The edit replaces 'Queue auto-runs it.' with the always-on runner. The text keeps the person's facts. Respec only checks the wording against the neighbouring Images tab text in docs/spec/games.md (Space Chase / Crane Claw art pipeline), which needs no change: it only points at the Images tab."
+      }
+    ],
+    "conflicts": [
+      "backend-and-feedback.md, new S-347 bullet: 'Ids are grouped exactly as stored'. tools/manage/pwmanage/search.py customer_report groups by NULLIF(TRIM(customer_id), ''). Surrounding spaces are trimmed first (' Acme' and 'Acme' merge), and a whitespace-only id counts as (no customer). Letter case is kept, so the typo-visible intent holds.",
+      "backend-and-feedback.md, Writes bullet: 'Out of scope: ... CSV export' sits next to the new Customer report's 'Download CSV'. It is not a real contradiction (the CSV is built in the page from a read), but as written the two lines disagree."
+    ],
+    "codeGaps": [],
+    "moves": [],
+    "nonChanges": [
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manage tool → Customer report (S-347)",
+        "evidence": "S-347 (in-qa). tools/manage/pwmanage/search.py customer_report (v1 = version NULL or <=1, v2 = 2, v3 = >=3, total; zero-ball customers from customers; NO_CUSTOMER row sorted last; totals). service.py READ_OPS includes customer_report. web/page.html drawTabs adds 'Customer report'; page-side filter/sort/CSV at line ~286; openBalls click-through at line ~319. tests/test_search.py test_customer_report_*. Note: tools/ is gitignored here (a separate tree)."
+      },
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Refreshing the web build (S-348)",
+        "evidence": "S-348 (in-qa). tools/build/build-web-dev.mjs writes webapp/rebuild.json and the manifest's uncommitted count plus builtAt. tools/spec-web/server.mjs /api/webapp/rebuild (Docker → host-runner /webapp/rebuild); line ~2804 treats a 'running' older than 30 min as stale. tools/spec/host-runner.mjs handles /webapp/rebuild. public/index.html ~4408 shows 'Last refreshed'; ~4448 has the 'Rebuild from working tree' button."
+      },
+      {
+        "file": "docs/spec/sound-music.md",
+        "sections": "Audio tab mirrors the Images tab (follow-up): always-on queue runner, sticky filters/queue/jobs, paging, prompt button",
+        "evidence": "No stub (built as a follow-up in the gitignored tools tree). tools/spec/host-runner.mjs startGenRunner (starts with the host-runner, restarts after 5 s, or 60 s on exit 3). tools/generate/gen-queue-runner.mjs: lock port 8897 on 127.0.0.1, exits 3 if held; orphaned 'running' jobs and crashed jobs are marked failed. public/index.html: CSS ~560 (cards scroll, bars stay) and ~719 (phones scroll the whole page); gqPage queue 4 (~4973), audio/images jobs 8 (~4835, ~5200); 'prompt' button ~4923. The Queue button on a card still kicks /api/audio/run and /api/images/run, which only nudges the runner an"
+      }
+    ],
+    "at": "2026-12-16T13:45:58.666Z"
+  },
+  "questions": [
+    {
+      "n": 1,
+      "blocking": false,
+      "text": "The Customer report groups ids after trimming surrounding spaces, and a spaces-only id counts as (no customer). The new text says 'exactly as stored'. Should the spec say 'as stored, after trimming surrounding spaces (letter case kept)'? Default if unanswered: yes, the spec is reworded to match the code and the code stays as it is.",
+      "answer": null
+    },
+    {
+      "n": 2,
+      "blocking": false,
+      "text": "The Manage writes bullet lists 'CSV export' as out of scope, while the Customer report has a page-side Download CSV. Should that line be reworded to 'CSV export of balls or customers (the Customer report's page-side CSV is the one exception)'? Default if unanswered: yes, reworded that way.",
+      "answer": null
+    }
+  ],
+  "stubIds": [],
+  "commits": [
+    {
+      "sha": "6af5513680ba905abe3806f37c69215edcd0ab49",
+      "kind": "docs",
+      "subject": "docs(WI-7): document existing behaviour (Customer report, web build refresh, gen queue)",
+      "at": "2026-12-16T13:51:37.570Z"
+    },
+    {
+      "sha": "793307935e4fd988a9be2a5f0e0411413f96b3c6",
+      "kind": "spec",
+      "subject": "spec(WI-7): rewrite Customer report, web build refresh and gen queue docs",
+      "at": "2026-12-16T13:51:55.725Z"
+    }
+  ],
+  "runs": {
+    "analyze": "run-20261216T134202-5d0f",
+    "respec": "run-20261216T135109-fe5a",
+    "develop": "run-20261216T135214-2207"
+  },
+  "qaReport": "Documentation only (Customer report S-347, web build refresh S-348, gen queue follow-up already built). Tests: npm run verify pass (87 files, 828 tests). Build: not needed. Not verified: the tools/ behaviour itself (gitignored tree), not re-run here.",
+  "log": [
+    {
+      "at": "2026-12-16T13:42:02.382Z",
+      "text": "Tomer completed 2 document changes"
+    },
+    {
+      "at": "2026-12-16T13:42:03.017Z",
+      "text": "Claude started analyzing the spec against these changes"
+    },
+    {
+      "at": "2026-12-16T13:45:58.667Z",
+      "text": "Claude's analysis: 4 file(s) affected, 3 documentation-only, 2 question(s) (0 blocking)"
+    },
+    {
+      "at": "2026-12-16T13:51:09.266Z",
+      "text": "Tomer started the spec rewrite"
+    },
+    {
+      "at": "2026-12-16T13:51:37.571Z",
+      "text": "commit 6af5513 (docs): docs(WI-7): document existing behaviour (Customer report, web build refresh, gen queue)"
+    },
+    {
+      "at": "2026-12-16T13:51:55.726Z",
+      "text": "commit 7933079 (spec): spec(WI-7): rewrite Customer report, web build refresh and gen queue docs"
+    },
+    {
+      "at": "2026-12-16T13:51:55.830Z",
+      "text": "kept Tomer's three edits in place (all documentation of built work: S-347, S-348, gen-queue follow-up) in the docs commit; nothing moved"
+    },
+    {
+      "at": "2026-12-16T13:51:55.973Z",
+      "text": "backend-and-feedback.md Customer report: 'exactly as stored' -> trimmed of surrounding spaces, case kept, spaces-only = (no customer), to match search.py (Q1 default)"
+    },
+    {
+      "at": "2026-12-16T13:51:56.102Z",
+      "text": "backend-and-feedback.md Writes: 'CSV export' out of scope narrowed to balls/customers, Customer report CSV named as the exception (Q2 default)"
+    },
+    {
+      "at": "2026-12-16T13:51:56.225Z",
+      "text": "backend-and-feedback.md Ask side panel: tab list now Balls/Customers/Metrics/Customer report"
+    },
+    {
+      "at": "2026-12-16T13:51:56.333Z",
+      "text": "structure-and-build.md nightly: web-build stage points to backend-and-feedback.md 'Refreshing the web build'"
+    },
+    {
+      "at": "2026-12-16T13:51:56.441Z",
+      "text": "The spec rewrite is finished and waiting for review"
+    },
+    {
+      "at": "2026-12-16T13:52:01.720Z",
+      "text": "Tomer confirmed the rewritten spec"
+    },
+    {
+      "at": "2026-12-16T13:52:14.259Z",
+      "text": "Tomer started the work"
+    },
+    {
+      "at": "2026-12-16T13:54:32.421Z",
+      "text": "The work is finished, waiting for QA"
+    },
+    {
+      "at": "2026-12-16T13:56:03.304Z",
+      "text": "Tomer confirmed it done"
+    }
+  ],
+  "sentBack": null,
+  "lastError": null,
+  "runSummary": "- Work item file is in the gitignored `tools/` tree, so there's nothing of WI-7 left to commit; the two modified files predate this run and aren't mine.\n- WI-7 — handed over to QA — documentation only (Customer report, web build refresh, gen queue docs). Nothing needed building, and all three were already built.\n- Checks — `npm run verify` passed (87 test files, 828 tests). I ran no Playwright specs or builds, because no screen or game changed.\n- Commits — no new commit this run. The docs commit `6af5513` and the spec commit `7933079` came from the earlier phases. The work item file sits under the gitignored `tools/`, so there was no `chore(WI-7)` commit to make. `SPEC_STUBS.md` and `docs/history/spe\n- Not verified — the `tools/` behaviour itself (Manage tool, web build button, queue runner) was not re-run here.\n- Needs a person — confirm WI-7 in spec-web. Questions Q1 and Q2 on the analysis were never answered, so the spec rewrite used their stated defaults.",
+  "rewriteStartedAt": "2026-12-16T13:51:09.265Z",
+  "rewrittenBy": "Tomer",
+  "specReviewAt": "2026-12-16T13:51:56.440Z",
+  "specApprovedAt": "2026-12-16T13:52:01.720Z",
+  "specApprovedBy": "Tomer",
+  "specFeedback": null,
+  "workStartedAt": "2026-12-16T13:52:14.259Z",
+  "workedBy": "Tomer",
+  "integratedAt": "2026-12-16T13:54:32.420Z",
+  "doneBy": "Tomer",
+  "doneAt": "2026-12-16T13:56:03.304Z"
+}

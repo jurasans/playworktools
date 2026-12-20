@@ -41,8 +41,7 @@ export const IMAGE_CATALOG = [
 // ── Crane Claw: subjects come from craneclaw-prompts.mjs by position, so the prompt wording lives in one place. ──
 const subjects = CRANE_GROUPS
 const SCENE_NOTE = 'Opaque full scene. Cosmetic only: the machine covers the middle, so detail belongs at the edges and must not look like a prize or chute.'
-const CLAW_NOTE = 'Same design, size, angle and light as the other two claw pictures; the game swaps them in place. Transparent background; the game draws the shadow.'
-const CHUTE_NOTE = 'Moves to a new spot after every delivery and must be easy to tell from prizes and claw. Idle and highlighted should be the same chute. Transparent background.'
+const CHUTE_NOTE = 'Moves to a new spot after every delivery and must be easy to tell from prizes and claw. Only one picture: the game draws the highlight (glow and pulse) in code. Transparent background.'
 const PRIZE_NOTE = 'Lies on the field, seen from above, drawn at 0.8x to 1.2x size: readable when small, same light and perspective as the other prizes. Transparent background, no shadow.'
 
 const stages = [
@@ -61,11 +60,7 @@ const craneclaw = [
     'The cabinet frame plus the playfield, seen from above, on every stage over the background. Transparent outside the frame.',
     'The playfield must be large, empty, flat and calm: prizes, claw and chute are drawn on top of it.',
   ]),
-  entry('claw', subjects.claw.vars[0], 'Crane Claw claw: open', 'claw_open.webp', ['The claw while the squeeze is below Target Force: prongs clearly open.', CLAW_NOTE]),
-  entry('claw', subjects.claw.vars[1], 'Crane Claw claw: closed', 'claw_closed.webp', ['The claw squeezed with nothing in it: prongs clearly shut.', CLAW_NOTE]),
-  entry('claw', subjects.claw.vars[2], 'Crane Claw claw: holding', 'claw_holding.webp', ['The claw carrying a prize drawn under it: prongs curled around a free middle, no prize in the picture.', CLAW_NOTE]),
   entry('chute', subjects.chute.vars[0], 'Crane Claw chute: idle', 'chute.webp', ['The delivery target: reads as an opening a prize can go into.', CHUTE_NOTE]),
-  entry('chute', subjects.chute.vars[1], 'Crane Claw chute: highlighted', 'chute_active.webp', ['The chute lit up to invite delivery: obviously brighter than idle.', CHUTE_NOTE]),
   ...prizes,
 ]
 

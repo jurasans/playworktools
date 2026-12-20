@@ -563,8 +563,19 @@
   .art-thumb .mark-toggle.green:hover{background:rgba(34,197,94,.32)}
 
   /* AUDIO tab (S-235) */
-  .au-wrap{flex:1; min-height:0; display:flex; flex-direction:column; overflow:auto}
-  .au-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:.8rem; padding:.8rem}
+  .au-wrap{flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden}
+  /* The filters, queue and jobs stay on screen; only the cards below them scroll. */
+  .au-top{flex:none; max-height:55%; overflow:auto; border-bottom:1px solid var(--line); padding-bottom:.4rem}
+  .au-scroll{flex:1; min-height:0; overflow:auto}
+  .au-top .toolbar{padding:.35rem .6rem; gap:.35rem} .au-top .filter-chip{padding:.2rem .55rem; font-size:12px} .au-top .gq{margin-top:.3rem; padding:.3rem .6rem}
+  .au-top .gq-row{padding:.05rem 0} .au-top .gq-row .link-btn{padding:.1rem .45rem} .au-top .au-jobs{margin-top:.3rem} .au-top .au-jobs summary{padding:.3rem .7rem} .au-top > .muted{font-size:12px; line-height:1.4}
+  .au-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); align-items:start; gap:.5rem; padding:.6rem}
+  .au-card:has(> .au-cands[open]){grid-column:1/-1}
+  .au-card > .au-head strong{font-size:13px} .au-card > .au-head .au-name{font-size:11px; overflow-wrap:anywhere}
+  .au-info summary{cursor:pointer; font-size:12px; color:var(--fg2); font-weight:600}
+  .au-card > .pr-banner{padding:.3rem .5rem; font-size:11.5px; gap:.4rem} .au-card > .pr-banner small{display:none} .au-card > .pr-banner .pr-emoji{font-size:1.05rem}
+  .pager{display:flex; align-items:center; justify-content:center; gap:.6rem; padding:.3rem 0}
+  .gq-prompt{margin:.1rem 0 .4rem; padding:.4rem .55rem; border:1px dashed var(--line); border-radius:.4rem; white-space:pre-wrap; overflow-wrap:anywhere; font:11.5px var(--mono); color:var(--fg2); flex-basis:100%}
   /* Asset tabs: the state of each card's next-round prompt (Claude rewriting it / rewritten and ready) is loud on purpose. */
   .pr-banner{display:flex; align-items:center; gap:.65rem; padding:.55rem .8rem; border-radius:.6rem; font-weight:800; font-size:13px; cursor:pointer; background-size:220% 100%}
   .pr-banner .pr-emoji{font-size:1.5rem; line-height:1; display:inline-block; flex:none}
@@ -591,7 +602,7 @@
   @keyframes pr-glow{0%,100%{box-shadow:0 0 0 rgba(74,222,128,0)}50%{box-shadow:0 0 16px rgba(74,222,128,.7)}}
   @keyframes pr-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
   @media (prefers-reduced-motion:reduce){.pr-banner,.pr-banner .pr-emoji,.pr-chip{animation:none !important}}
-  .au-card{background:var(--raised); border:1px solid var(--line); border-radius:.8rem; padding:.8rem .9rem; display:flex; flex-direction:column; gap:.55rem; min-width:0}
+  .au-card{background:var(--raised); border:1px solid var(--line); border-radius:.6rem; padding:.5rem .6rem; display:flex; flex-direction:column; gap:.35rem; min-width:0; font-size:12.5px}
   .au-card[hidden]{display:none}
   .au-card.d-keep{border-color:var(--brand); border-width:2px; box-shadow:0 0 0 1px rgba(34,197,94,.35) inset}
   .au-card.d-reject{border-color:var(--red); border-width:2px; box-shadow:0 0 0 1px rgba(239,68,68,.25) inset}
@@ -627,7 +638,7 @@
   .act.send-back:hover:not(:disabled){background:#b91c1c; border-color:#b91c1c}
   .au-dec button.on.reject{background:rgba(220,38,38,.3); color:#fca5a5; border-color:rgba(220,38,38,.6)}
   .au-card textarea, .au-cand input[type=text]{width:100%; background:var(--sunken); color:var(--fg); border:1px solid var(--line); border-radius:.45rem; padding:.4rem .55rem; font:inherit; font-size:13px; resize:vertical}
-  .au-card textarea{min-height:3.2rem}
+  .au-card textarea{min-height:2.2rem; height:2.2rem}
   .au-gen{display:flex; gap:.4rem; align-items:center; flex-wrap:wrap}
   .au-gen input[type=number]{width:4rem; background:var(--sunken); color:var(--fg); border:1px solid var(--line); border-radius:.4rem; padding:.3rem .4rem; font:inherit}
   .au-status{font:11px var(--mono); padding:.2rem .4rem; border-radius:.35rem; border:1px solid var(--line); color:var(--fg3)}
@@ -652,7 +663,7 @@
   .im-prompt summary{cursor:pointer; font-size:12px; color:var(--fg2); font-weight:600}
   .im-prompt-text{white-space:pre-wrap; overflow-wrap:anywhere; font:11.5px var(--mono); color:var(--fg2); margin:.4rem 0}
   .im-integ{display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; justify-content:space-between; border-top:1px solid var(--line); padding-top:.5rem}
-  .img-cgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:.5rem; margin-top:.45rem}
+  .img-cgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:.5rem; margin-top:.45rem}
   .img-cgrid .au-cand{margin-top:0}
   .img-cand-img{width:100%; aspect-ratio:1/1; object-fit:contain; background:#fff; border-radius:.35rem; cursor:zoom-in; display:block}
   .img-cand-img.wide{aspect-ratio:16/9}
@@ -711,6 +722,13 @@
     /* A wide panel body must not stretch its wrapper past the screen, or the sub-tab row never overflows (and so never scrolls). */
     .panel > div, .subpanel, .mt-wrap, .mt-body, .mt-main, .loc-wrap{min-width:0; max-width:100%}
     header .pill{max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  }
+  /* Phones: the bars above leave the asset cards a tiny inner scroller (or none under a run banner), so the whole page scrolls instead. */
+  @media (max-width:820px), (max-height:500px){
+    body[data-tab="assets"]:has(#p-assets-audio.on, #p-assets-images.on){height:auto; min-height:100%}
+    body[data-tab="assets"]:has(#p-assets-audio.on, #p-assets-images.on) header{position:static}
+    body[data-tab="assets"]:has(#p-assets-audio.on, #p-assets-images.on) :is(main, #p-assets, #p-assets .subpanel.on, #p-assets .au-wrap, #p-assets .au-top, #p-assets .au-scroll){flex:none; overflow:visible; max-height:none}
+    body[data-tab="assets"]:has(#p-assets-audio.on, #p-assets-images.on) :is(#p-assets, #p-assets > div){min-width:0; width:100%; overflow-wrap:anywhere}
   }
 /* Translator role (see PW_ROLE): only Assets → Localization is shown. */
 #signOutBtn { display: none }
@@ -940,17 +958,18 @@
       <!-- AUDIO (S-235) — overview of every bundled sound + generation queue -->
       <section class="subpanel on" id="p-assets-audio">
         <div class="au-wrap">
+          <div class="au-top">
           <div class="toolbar">
             <div class="chip-row" id="auFilters"></div>
             <div class="grow"></div>
             <div class="muted" id="auCount">…</div>
-            <button id="auRun" data-needs-runner class="act small">Run queued jobs</button>
             <button id="auRefresh" class="act small ghost">Refresh</button>
           </div>
           <div class="muted" id="auMeta" style="padding:.5rem .9rem 0"></div>
           <div class="gq" id="auGq" hidden></div>
           <details class="au-jobs" id="auJobs" style="display:none"><summary id="auJobsSummary">Generation jobs</summary><div id="auJobsBody"></div></details>
-          <div class="au-grid" id="auGrid"></div>
+          </div>
+          <div class="au-scroll"><div class="au-grid" id="auGrid"></div></div>
         </div>
       </section>
 
@@ -958,17 +977,18 @@
            notes, and a "Generate new options" queue that tools/generate-runner.mjs consumes on the host -->
       <section class="subpanel" id="p-assets-images">
         <div class="au-wrap">
+          <div class="au-top">
           <div class="toolbar">
             <div class="chip-row" id="imFilters"></div>
             <div class="grow"></div>
             <div class="muted" id="imCount">…</div>
-            <button id="imRun" data-needs-runner class="act small">Run queued jobs</button>
             <button id="imRefresh" class="act small ghost">Refresh</button>
           </div>
           <div class="muted" id="imMeta" style="padding:.5rem .9rem 0"></div>
           <div class="gq" id="imGq" hidden></div>
           <details class="au-jobs" id="imJobs" style="display:none"><summary id="imJobsSummary">Generation jobs</summary><div id="imJobsBody"></div></details>
-          <div class="au-grid" id="imGrid"></div>
+          </div>
+          <div class="au-scroll"><div class="au-grid" id="imGrid"></div></div>
         </div>
       </section>
 
@@ -3946,6 +3966,41 @@ async function loadTestQuality() {
   }
 }
 
+// Manual translations behind the English, and the one button allowed to start a translation run (a person presses it).
+// A build only bundles fresh translations if it is rebuilt after the run, so the line says so.
+function manualTranslationsBar() {
+  const box = el('div'); box.style.cssText = 'display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;margin-top:.3rem'
+  const msg = el('span'), btn = el('button', 'act small', 'Refresh translations'), st = el('span', 'muted')
+  gateRunnerBtn(btn); box.appendChild(msg); box.appendChild(btn); box.appendChild(st)
+  let poll = null
+  const show = async () => {
+    let d = {}
+    try { d = await fetch('/api/manual/pending').then((r) => r.json()) } catch { /* offline */ }
+    const running = !!d.run?.active
+    if (d.items) {
+      const per = Object.entries(d.langs || {}).map(([l, n]) => l + ' ' + n).join(', ')
+      msg.textContent = '⚠ Manual translations out of date: ' + d.items + ' item(s) (' + per + '). Builds made now ship them in English.'
+      msg.style.color = 'var(--amber, #f59e0b)'
+    } else { msg.textContent = '✅ Manual translations are up to date with the English.'; msg.style.color = '' }
+    btn.style.display = d.items || running ? '' : 'none'
+    if (!btn.dataset.runnerOff) btn.disabled = running
+    const r = d.run
+    st.textContent = running ? 'Translating… (run ' + r.id + ')'
+      : r?.finishedAt ? 'Last refresh ' + (fmtWhen(r.finishedAt) || '') + ': ' + r.status + (r.status === 'done' && d.items === 0 ? '. Rebuild to ship them.' : '') : ''
+    if (running && !poll) poll = setInterval(show, 8000)
+    if (!running && poll) { clearInterval(poll); poll = null }
+  }
+  btn.onclick = async () => {
+    if (!confirm('Translate every out-of-date manual section into all 10 languages now? This starts a Claude run on this PC; other runs must wait for it.')) return
+    btn.disabled = true; st.textContent = 'Starting…'
+    const r = await fetch('/api/manual/translate', { method: 'POST' }); const j = await r.json().catch(() => ({}))
+    if (!r.ok) { st.textContent = j.error || 'Could not start'; btn.disabled = false; return }
+    setTimeout(show, 1500)
+  }
+  show()
+  return box
+}
+
 async function loadBuildInfo() {
   const row = $('#buildRow'); row.innerHTML = ''
   try {
@@ -4003,6 +4058,7 @@ async function loadBuildInfo() {
       setTimeout(showStatus, 1500)
     }
     showStatus()
+    bar.appendChild(manualTranslationsBar())
     const BLEEDING = 'Bleeding edge', STABLE = 'Latest stable release'
     // One card layout for all four builds: Status / API / Firebase reporting / Version / Built, then the source and download.
     // A build is STALE when it is behind: a nightly build whose commit is not HEAD any more, a release build whose tag is not the newest tag.
@@ -4462,8 +4518,11 @@ async function loadWebApp() {
   card.appendChild(el('h3', null, 'Dev build in Chrome'))
   const m = d.manifest || {}
   const built = m.app && m.app.builtAt ? fmtIL(m.app.builtAt) : 'not built yet'
+  // Its own line: the first thing a tester checks is whether the build already has the latest change.
+  const fresh = el('p'); fresh.append(el('b', null, 'Last refreshed: '), m.app && m.app.builtAt ? (fmtWhen(m.app.builtAt) || built) : 'never')
+  card.appendChild(fresh)
   card.appendChild(el('p', 'muted', 'The app running in the browser (dev channel: never reports analytics or crashes). Use Chrome — Web Bluetooth is a Chrome feature. One build covers both modes.' +
-    (m.commit ? ' Commit ' + m.commit + (m.branch ? ' on ' + m.branch : '') + '.' : '') + ' Built: ' + built + '.'))
+    (m.commit ? ' Commit ' + m.commit + (m.branch ? ' on ' + m.branch : '') + (m.uncommitted ? ' + ' + m.uncommitted + ' uncommitted file' + (m.uncommitted === 1 ? '' : 's') : '') + '.' : '')))
   // Same origin as this page, so the same sign-in covers it.
   const base = location.origin + (d.path || '/web-build/')
   // Two columns: how to open the build (left) and the feature flags it is opened with (right). Flags are runtime switches in
@@ -4498,7 +4557,29 @@ async function loadWebApp() {
   }
   cols.append(left, right)
   card.appendChild(cols)
-  card.appendChild(el('p', 'muted', 'Rebuild on the host with: npm run build:web-dev (also part of the nightly run).'))
+  // Rebuild from the working tree as it is (admin): runs build-web-dev.mjs on the host, then this card reloads with the new build.
+  const rbRow = el('div', 'wb-open')
+  const rb = el('button', 'act small', 'Rebuild from working tree'); rb.type = 'button'; gateRunnerBtn(rb)
+  const rs = el('span', 'muted')
+  rbRow.append(rb, rs)
+  card.appendChild(rbRow)
+  const st = d.rebuild || {}
+  if (st.running) {
+    rb.disabled = true
+    rs.textContent = 'Building… started ' + (fmtWhen(st.startedAt) || '') + '. Takes a minute or two.'
+    clearTimeout(loadWebApp.poll); loadWebApp.poll = setTimeout(loadWebApp, 4000)
+  } else if (st.finishedAt) {
+    rs.textContent = 'Last rebuild ' + (fmtWhen(st.finishedAt) || '') + (st.ok ? ': done.' : ': failed, the previous build is still served (state/webapp/rebuild.log).')
+  } else if (st.stale) {
+    rs.textContent = 'The last rebuild never finished (state/webapp/rebuild.log).'
+  }
+  rb.onclick = async () => {
+    rb.disabled = true; rs.textContent = 'Starting…'
+    const r = await fetch('/api/webapp/rebuild', { method: 'POST' }); const j = await r.json().catch(() => ({}))
+    if (!r.ok) { rs.textContent = j.error || 'Could not start'; rb.disabled = false; return }
+    clearTimeout(loadWebApp.poll); loadWebApp.poll = setTimeout(loadWebApp, 1500)
+  }
+  card.appendChild(el('p', 'muted', 'It builds the files as they are on the PC right now, uncommitted changes included. Also: npm run build:web-dev, and part of the nightly run.'))
   row.appendChild(card)
 }
 
@@ -4721,8 +4802,9 @@ function auCard(s) {
   // A live file byte-identical to another sound's is a stand-in copy that still needs its own generated clip.
   if (s.placeholderOf?.length) card.appendChild(el('div', 'au-placeholder', '⚠ Same audio file as ' + s.placeholderOf.join(', ') + ': one of them is a placeholder copy and still needs its own generated sound.'))
 
+  const info = el('details', 'au-info'); info.appendChild(el('summary', null, 'Where it is used'))
   if (s.triggers.length) {
-    const ul = el('ul', 'au-trig'); for (const t of s.triggers) ul.appendChild(el('li', null, t)); card.appendChild(ul)
+    const ul = el('ul', 'au-trig'); for (const t of s.triggers) ul.appendChild(el('li', null, t)); info.appendChild(ul)
   } else if (!s.cataloged) card.appendChild(el('div', 'muted', 'Not in tools/spec-web/audio-catalog.mjs — no activation details.'))
 
   if (s.screenshots.length) {
@@ -4740,8 +4822,9 @@ function auCard(s) {
       btn.onclick = () => openLightboxGroup(group, group.indexOf(rec))
       shots.appendChild(btn)
     }
-    card.appendChild(shots)
+    info.appendChild(shots)
   }
+  if (info.childElementCount > 1) card.appendChild(info)
 
   // This is the LIVE file's own decision — Keep here means "the bundled file is fine
   // as-is" and rejects every generation candidate for this sound (server-enforced).
@@ -4859,13 +4942,12 @@ function auApplyFilter() {
 function auRenderJobs() {
   const jobs = auData?.jobs || []
   const box = $('#auJobs')
-  box.style.display = jobs.length ? '' : 'none'
   const active = jobs.filter((j) => j.status === 'queued' || j.status === 'running').length
+  box.style.display = ''
   $('#auJobsSummary').textContent = `Generation jobs (${jobs.length})${active ? ` — ${active} pending` : ''}`
-  if (active && !box.dataset.touched) box.open = true
-  box.ontoggle = () => { box.dataset.touched = '1' }
   const body = $('#auJobsBody'); body.textContent = ''
-  for (const j of jobs.slice(0, 25)) {
+  const page = gqPage('auJobs', jobs, 8)
+  for (const j of page.items) {
     const row = el('div', 'au-job')
     row.appendChild(auStatusBadge(j))
     row.appendChild(el('strong', null, j.name))
@@ -4873,8 +4955,10 @@ function auRenderJobs() {
     if (j.outputDir) row.appendChild(el('span', 'muted', j.outputDir))
     if (j.warning) row.appendChild(el('div', 'err', j.warning))
     if (j.error) row.appendChild(el('div', 'err', j.error))
+    gqPromptButton(row, 'audio', j)
     body.appendChild(row)
   }
+  gqPager(body, 'auJobs', page, auRenderJobs)
   for (const card of document.querySelectorAll('#auGrid .au-card')) auPaintJobSlot(card, card.dataset.name)
 }
 
@@ -4919,7 +5003,7 @@ async function loadAudio() {
       ? `Scanned folders with audio: ${folders}. State → ${d.stateFile}; queue → ${d.queueFile}.`
       : `No audio found. Looked in ${d.roots.live.dir}${d.roots.live.exists ? '' : ' (missing)'} and ${d.roots.gen.dir}${d.roots.gen.exists ? '' : ' (missing — if spec-web runs in Docker, mount it or set SPEC_WEB_AUDIO_GEN_DIR)'}.`
     for (const s of d.sounds) grid.appendChild(auCard(s))
-    auApplyFilter(); auRenderJobs()
+    auApplyFilter(); auRenderJobs(); gqRefresh()
   } catch (e) {
     grid.textContent = 'Failed to load audio: ' + e
   }
@@ -4930,6 +5014,35 @@ $('#auRefresh').onclick = loadAudio
 
 // ── Shared generation queue: art and audio use one GPU, so both tabs show the same running/queued list and can move jobs up ──
 let gqData = { running: [], queued: [] }
+const gqPages = {}                 // current page per paged list, kept across repaints
+const gqOpenPrompts = new Map()    // job id -> fetched prompt, so an open one survives a repaint
+function gqPage(key, list, size) {
+  const count = Math.max(1, Math.ceil(list.length / size))
+  const n = Math.min(gqPages[key] || 0, count - 1); gqPages[key] = n
+  return { items: list.slice(n * size, (n + 1) * size), start: n * size, n, count }
+}
+function gqPager(box, key, page, repaint) {
+  if (page.count < 2) return
+  const row = el('div', 'pager')
+  const step = (txt, d) => { const b = el('button', 'link-btn', txt); b.type = 'button'; b.disabled = page.n + d < 0 || page.n + d >= page.count; b.onclick = () => { gqPages[key] = page.n + d; repaint() }; return b }
+  row.append(step('‹ prev', -1), el('span', 'muted', 'page ' + (page.n + 1) + ' of ' + page.count), step('next ›', 1))
+  box.appendChild(row)
+}
+function gqPromptText(p) {
+  if (p.error) return 'Prompt unavailable: ' + p.error
+  const head = p.recorded ? 'Prompt sent to the model' : 'Prompt as it would be built now (this job has no recorded prompt)'
+  return head + ':\n' + p.positive + '\n\nLeave out:\n' + p.negative
+}
+function gqPromptButton(row, kind, j) {
+  const b = el('button', 'link-btn', 'prompt'); b.type = 'button'
+  const show = () => { row.querySelector('.gq-prompt')?.remove(); const p = gqOpenPrompts.get(j.id); if (p) row.appendChild(el('div', 'gq-prompt', gqPromptText(p))) }
+  b.onclick = async () => {
+    if (gqOpenPrompts.has(j.id)) gqOpenPrompts.delete(j.id)
+    else gqOpenPrompts.set(j.id, await fetch('/api/gen-queue/prompt?kind=' + kind + '&id=' + encodeURIComponent(j.id)).then((r) => r.json()).catch((e) => ({ error: String(e) })))
+    show()
+  }
+  row.appendChild(b); show()
+}
 async function gqRefresh() {
   const d = await fetch('/api/gen-queue').then((r) => r.json()).catch(() => null)
   if (!d || d.error) return
@@ -4939,8 +5052,7 @@ async function gqRefresh() {
 }
 function gqPaint(box) {
   const { running, queued } = gqData
-  box.hidden = !running.length && !queued.length
-  if (box.hidden) return
+  box.hidden = false
   box.textContent = ''
   box.appendChild(el('div', 'muted', `Generation queue (art and audio share it): ${running.length} running, ${queued.length} waiting`))
   const reload = async () => { gqRefresh.sig = ''; await gqRefresh() }
@@ -4968,10 +5080,13 @@ function gqPaint(box) {
       c.onclick = async () => { const o = await post(j.kind === 'image' ? '/api/images/generate/cancel' : '/api/audio/generate/cancel', { id: j.id }); if (o.error) alert(o.error); await reload() }
       r.appendChild(c)
     }
+    gqPromptButton(r, j.kind, j)
     return r
   }
   running.forEach((j, i) => box.appendChild(row(j, i)))
-  queued.forEach((j, i) => box.appendChild(row(j, i)))
+  const page = gqPage('queue', queued, 4)
+  page.items.forEach((j, i) => box.appendChild(row(j, page.start + i)))
+  gqPager(box, 'queue', page, () => { for (const id of ['#auGq', '#imGq']) gqPaint($(id)) })
 }
 setInterval(() => { if (!document.hidden && ($('#p-assets-audio').classList.contains('on') || $('#p-assets-images').classList.contains('on'))) gqRefresh() }, 3000)
 
@@ -5090,7 +5205,7 @@ function imCard(a) {
   sw.append(chk, el('span', null, 'multi-select'))
   head.appendChild(sw)
   card.appendChild(head)
-  if (a.triggers.length) { const ul = el('ul', 'au-trig'); for (const t of a.triggers) ul.appendChild(el('li', null, t)); card.appendChild(ul) }
+  if (a.triggers.length) { const info = el('details', 'au-info'), ul = el('ul', 'au-trig'); for (const t of a.triggers) ul.appendChild(el('li', null, t)); info.append(el('summary', null, 'Where it is used'), ul); card.appendChild(info) }
   else card.appendChild(el('div', 'muted', 'Not in tools/spec-web/images-catalog.mjs — no usage details.'))
 
   const pr = el('details', 'im-prompt')
@@ -5129,7 +5244,7 @@ function imCard(a) {
   card.appendChild(gen)
 
   if (a.candidates.length) {
-    const det = el('details', 'au-cands'); det.open = true
+    const det = el('details', 'au-cands')
     det.appendChild(el('summary', null, `Candidates (${a.candidates.length})`))
     const grid = el('div', 'img-cgrid'), group = []
     for (const c of a.candidates) grid.appendChild(imCandidateBox(a, c, group))
@@ -5144,7 +5259,7 @@ function imCard(a) {
 function imRerenderCard(a) {
   const grid = $('#imGrid')
   const old = grid.querySelector(`.au-card[data-asset="${CSS.escape(a.asset)}"]`)
-  const wasOpen = old?.querySelector('.au-cands') ? old.querySelector('.au-cands').open : true
+  const wasOpen = !!old?.querySelector('.au-cands')?.open
   const wasPromptOpen = !!old?.querySelector('.im-prompt')?.open
   const next = imCard(a)
   const d = next.querySelector('.au-cands'); if (d) d.open = wasOpen
@@ -5183,7 +5298,7 @@ async function imRunQueue(msg) {
   const r = await post('/api/images/run', {})
   if (msg) {
     msg.className = 'muted ' + (r.error ? 'err' : 'ok')
-    msg.textContent = r.error ? r.error : r.started === false && !r.already ? (r.message || 'Nothing to run.') : r.already ? 'Queued — the generator is already running and will pick it up next.' : 'Queued and started on the host.'
+    msg.textContent = r.error ? r.error : r.started === false && !r.already ? (r.message || 'Nothing to run.') : 'Queued: the generator picks it up on its own.'
   }
   await imRefreshJobs(true); gqRefresh()
   return r
@@ -5192,21 +5307,22 @@ async function imRunQueue(msg) {
 function imRenderJobs() {
   const jobs = imData?.jobs || []
   const box = $('#imJobs')
-  box.style.display = jobs.length ? '' : 'none'
   const active = jobs.filter((j) => j.status === 'queued' || j.status === 'running').length
+  box.style.display = ''
   $('#imJobsSummary').textContent = `Generation jobs (${jobs.length})${active ? ` — ${active} pending` : ''}`
-  if (active && !box.dataset.touched) box.open = true
-  box.ontoggle = () => { box.dataset.touched = '1' }
   const body = $('#imJobsBody'); body.textContent = ''
-  for (const j of jobs.slice().reverse().slice(0, 25)) {
+  const page = gqPage('imJobs', jobs.slice().reverse(), 8)
+  for (const j of page.items) {
     const row = el('div', 'au-job')
     row.appendChild(auStatusBadge(j))
     row.appendChild(el('strong', null, j.asset))
     row.appendChild(el('span', 'muted', `×${j.count} · ${fmtIL(j.createdAt)}`))
     if (j.warning) row.appendChild(el('div', 'err', j.warning))
     if (j.error) row.appendChild(el('div', 'err', j.error))
+    gqPromptButton(row, 'image', j)
     body.appendChild(row)
   }
+  gqPager(body, 'imJobs', page, imRenderJobs)
   for (const card of document.querySelectorAll('#imGrid .au-card')) imPaintJobSlot(card, card.dataset.asset)
 }
 
@@ -5249,8 +5365,6 @@ async function loadImages() {
   } catch (e) { grid.textContent = 'Failed to load images: ' + e }
 }
 $('#imRefresh').onclick = loadImages
-$('#auRun').onclick = async () => { const r = await post('/api/audio/run', {}); if (r.error) alert(r.error); else if (r.started === false && !r.already) alert(r.message || 'Nothing is queued.'); gqRefresh() }
-$('#imRun').onclick = async () => { const r = await imRunQueue(null); if (r.error) alert(r.error); else if (r.started === false && !r.already) alert(r.message || 'Nothing is queued.') }
 
 // ── GDPR tab ─────────────────────────────────────────────────────────────────
 // A curated, hand-ranked view over specific stubs in BOTH registries. The

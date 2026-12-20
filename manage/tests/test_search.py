@@ -208,3 +208,28 @@ def test_unreadable_usage_blanks_the_figure_instead_of_failing_the_search():
     conn = capacity_conn(RuntimeError("permission denied for table sensor_devices"), {"rows": []})
     result = search.search_sensors(conn, "")
     assert result["rows"][0]["capacity"] is None and conn.rollbacks == 1
+
+
+def report_conn():
+    return FakeConn([
+        ("FROM sensors GROUP BY", {"rows": [("Acme", 2, 1, 0, 3), ("acme", 1, 0, 0, 1), (None, 0, 0, 2, 2), ("Big", 0, 1, 4, 5)]}),
+        ("SELECT id FROM customers", {"rows": [("Acme",), ("Empty_Co",)]}),
+    ])
+
+
+def test_customer_report_groups_by_exact_id_with_version_buckets():
+    result = search.customer_report(report_conn())
+    names = [r["customer"] for r in result["rows"]]
+    # Largest total first, the two spellings stay apart, a customer with no ball is listed, no-customer row is last.
+    assert names == ["Big", "Acme", "acme", "Empty_Co", search.NO_CUSTOMER]
+    big = result["rows"][0]
+    assert (big["v1"], big["v2"], big["v3"], big["total"]) == (0, 1, 4, 5)
+    assert result["rows"][3] == {"customer": "Empty_Co", "none": False, "v1": 0, "v2": 0, "v3": 0, "total": 0}
+    assert result["totals"] == {"v1": 3, "v2": 2, "v3": 6, "total": 11}
+
+
+def test_customer_report_uses_the_api_tag_rule_for_versions():
+    conn = report_conn()
+    search.customer_report(conn)
+    sql = conn.sql()[0]
+    assert "version IS NULL OR version <= 1" in sql and "version = 2" in sql and "version >= 3" in sql

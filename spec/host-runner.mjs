@@ -4,6 +4,7 @@
 // and how it's reached. Start with: npm run spec:host-runner
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
+import { mkdirSync, openSync, closeSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { timingSafeEqual } from 'node:crypto'
@@ -29,8 +30,26 @@ function tokenOk(given) {
 }
 
 let running = false
-let imagesRunning = false
+
+// The generation queue is always polled: the runner starts with the host-runner and is started again whenever it stops.
+let genChild = null
+let genTimer = null
+function startGenRunner() {
+  if (genChild) return false
+  clearTimeout(genTimer)
+  const child = spawn(process.execPath, [resolve(ROOT, 'tools', 'generate', 'gen-queue-runner.mjs')], { cwd: ROOT, stdio: 'inherit' })
+  genChild = child
+  const gone = (code) => {
+    if (genChild !== child) return
+    genChild = null
+    genTimer = setTimeout(startGenRunner, code === 3 ? 60_000 : 5000) // 3: another runner holds the queue, so check back slowly
+  }
+  child.on('error', () => gone(-1))
+  child.on('exit', gone)
+  return true
+}
 let buildsRunning = false
+let webappRunning = false
 
 const server = createServer((req, res) => {
   const json = (status, body) => {
@@ -84,12 +103,8 @@ const server = createServer((req, res) => {
   // Space Chase art queue (spec-web Images tab): the container cannot reach the host GPU, so the host runs the queue runner.
   if ((req.url === '/images/run' || req.url === '/gen/run') && req.method === 'POST') {
     if (!tokenOk(req.headers['x-runner-token'])) return json(401, { error: 'bad or missing token' })
-    if (imagesRunning) return json(200, { ok: true, started: false, already: true })
-    imagesRunning = true
-    const child = spawn(process.execPath, [resolve(ROOT, 'tools', 'generate', 'gen-queue-runner.mjs')], { cwd: ROOT, stdio: 'inherit' })
-    child.on('error', () => { imagesRunning = false })
-    child.on('exit', () => { imagesRunning = false })
-    return json(200, { ok: true, started: true })
+    const started = startGenRunner()
+    return json(200, { ok: true, started, already: !started })
   }
 
   // Rebuilds the four Downloads-tab APKs (tools/spec/rebuild-builds.mjs); progress is its state file, which spec-web reads.
@@ -103,6 +118,21 @@ const server = createServer((req, res) => {
     const child = spawn(process.execPath, [resolve(ROOT, 'tools', 'spec', 'rebuild-builds.mjs'), ...(only ? ['--only', only] : [])], { cwd: ROOT, stdio: 'inherit' })
     child.on('error', () => { buildsRunning = false })
     child.on('exit', () => { buildsRunning = false })
+    return json(200, { ok: true, started: true })
+  }
+
+  // Rebuilds the dev web build (spec-web /web-build/) from the working tree as it is; the script writes its own progress file.
+  if (req.url === '/webapp/rebuild' && req.method === 'POST') {
+    if (!tokenOk(req.headers['x-runner-token'])) return json(401, { error: 'bad or missing token' })
+    if (webappRunning) return json(200, { ok: true, started: false, already: true })
+    webappRunning = true
+    const out = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'webapp')
+    mkdirSync(out, { recursive: true })
+    const log = openSync(resolve(out, 'rebuild.log'), 'w')
+    const child = spawn(process.execPath, [resolve(ROOT, 'tools', 'build', 'build-web-dev.mjs')], { cwd: ROOT, stdio: ['ignore', log, log] })
+    const done = () => { webappRunning = false; try { closeSync(log) } catch { /* already closed */ } }
+    child.on('error', done)
+    child.on('exit', done)
     return json(200, { ok: true, started: true })
   }
 
@@ -169,6 +199,7 @@ const server = createServer((req, res) => {
 })
 
 server.listen(PORT, '0.0.0.0', () => {
+  startGenRunner()
   console.log('')
   console.log('  host-runner — runs the test suites on the host, for spec-web (in Docker)')
   console.log(`  listening : 0.0.0.0:${PORT}`)

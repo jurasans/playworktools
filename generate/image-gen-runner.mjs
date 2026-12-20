@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { IMG_DIR, groupDir, readImageQueue, updateImageQueue } from '../spec-web/images-lib.mjs'
-import { composePrompt } from './spacechase-prompts.mjs'
+import { imagePrompt, imageWording } from '../spec-web/gen-prompt.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const IMAGE_GEN = HERE
@@ -32,15 +32,6 @@ const log = (m) => console.log(`[image-gen-runner] ${m}`)
 const seedFor = (id) => parseInt(createHash('sha1').update(id).digest('hex').slice(0, 6), 16)
 const patchJob = (id, patch) => updateImageQueue((q) => { const j = q.jobs.find((x) => x.id === id); if (j) Object.assign(j, patch) })
 
-// The same prompt the Images tab shows: notes that say what to leave out ("no wings") go to the negative prompt, the rest is wording.
-function wording(job) {
-  if (typeof job.promptOverride === 'string' && job.promptOverride.trim()) return { positive: job.promptOverride.trim().slice(0, 600), negative: '' }
-  if (typeof job.extraPositive === 'string' || typeof job.extraNegative === 'string') return { positive: (job.extraPositive || '').slice(0, 600), negative: (job.extraNegative || '').slice(0, 600) }
-  const notes = [job.feedbackSnapshot, ...(job.candidateFeedback || []).map((c) => c.feedback)].filter(Boolean).join('. ')
-  const p = composePrompt(job.group, job.subject, notes)
-  return { positive: p.extraPositive.slice(0, 600), negative: p.extraNegative.slice(0, 600) }
-}
-
 function run(args) {
   return new Promise((res) => {
     const c = spawn(process.execPath, args, { cwd: IMAGE_GEN, stdio: 'inherit' })
@@ -50,14 +41,14 @@ function run(args) {
 }
 
 async function processJob(job) {
-  const { positive: extra, negative: extraNeg } = wording(job)
+  const { positive: extra, negative: extraNeg } = imageWording(job)
   const scratch = join(IMG_DIR, '.jobs', job.id)
   const args = ['spacechase-art.mjs', '--only', job.group, '--var', job.subject, '--variants', String(job.count),
     '--seed', String(seedFor(job.id)), '--out', scratch, '--keep-running', ...(extra ? ['--extra', extra] : []), ...(extraNeg ? ['--extra-neg', extraNeg] : [])]
   log(`job ${job.id}: ${job.asset} x${job.count}${extra ? ` with wording "${extra}"` : ''}${extraNeg ? ` and avoiding "${extraNeg}"` : ''}`)
   if (DRY) { console.log(`  cwd: ${IMAGE_GEN}\n  cmd: node ${args.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}`); return }
 
-  await patchJob(job.id, { status: 'running', startedAt: new Date().toISOString(), error: undefined })
+  await patchJob(job.id, { status: 'running', startedAt: new Date().toISOString(), error: undefined, prompt: imagePrompt(job) })
   mkdirSync(scratch, { recursive: true })
   const code = await run(args)
   const made = existsSync(scratch) ? readdirSync(scratch).filter((f) => /_v\d+\.png$/.test(f)).sort() : []

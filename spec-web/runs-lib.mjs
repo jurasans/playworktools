@@ -42,6 +42,8 @@ ${x.resume ? 'Resume: yes\n' : ''}Work item: ${WI(x)}` },
   feature: { label: 'update feature spec', prompt: (x) => `/feature-spec
 Mode: refine
 Feature: ${/^[a-z][a-z0-9-]{1,40}$/.test(x.featureId) ? x.featureId : (() => { throw new Error('bad feature id') })()}` },
+  // The only run allowed to translate the manual; started solely by a person's button on the Build page.
+  'translate-manual': { label: 'refresh manual translations', prompt: () => '/translate-manual' },
 }
 
 const ID_RE = /^run-\d{8}T\d{6}-[a-f0-9]{4}$/

@@ -53,6 +53,7 @@ import {
 } from '../spec-web/audio-lib.mjs'
 import { CATALOG_BY_NAME } from '../spec-web/audio-catalog.mjs'
 import { buildPrompt } from '../spec-web/audio-prompt.mjs'
+import { audioRewrite, fullAudioPrompt } from '../spec-web/gen-prompt.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const IMAGE_GEN = HERE
@@ -104,7 +105,7 @@ async function patchJob(id, patch) {
 
 async function processJob(job) {
   let p
-  try { p = buildPrompt(job, job.extraSource === 'claude' ? { positive: job.extraPositive || '', negative: job.extraNegative || '' } : null) } catch (e) {
+  try { p = buildPrompt(job, audioRewrite(job)) } catch (e) {
     warn(`job ${job.id}: ${e.message}`)
     if (!DRY) await patchJob(job.id, { status: 'failed', finishedAt: nowIso(), error: e.message })
     return
@@ -131,7 +132,7 @@ async function processJob(job) {
 
   mkdirSync(outDir, { recursive: true })
   writeFileSync(varsFile, varsLine + '\n', 'utf8')
-  await patchJob(job.id, { status: 'running', startedAt: nowIso(), outputDir: idFor('gen', outDir), error: undefined })
+  await patchJob(job.id, { status: 'running', startedAt: nowIso(), outputDir: idFor('gen', outDir), error: undefined, prompt: fullAudioPrompt(p) })
   const { code, tail } = await runNode(args, IMAGE_GEN)
   const made = producedFiles(outDir, job.name)
   const produced = made.map((f) => idFor('gen', join(outDir, f)))

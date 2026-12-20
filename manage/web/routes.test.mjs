@@ -277,3 +277,10 @@ test('a sync is refused while the host-runner is offline (Docker, no runner)', a
     for (const [k, v] of [['SPEC_WEB_IN_DOCKER', before.d], ['HOST_RUNNER_TOKEN', before.t], ['HOST_RUNNER_URL', before.u]]) v === undefined ? delete process.env[k] : (process.env[k] = v)
   }
 })
+
+test('the customer report is an allowed read and reaches the worker with no caller fields', async () => {
+  const { handle, seen } = fresh()
+  await unlock(handle)
+  assert.equal((await run(handle, { env: 'stage', op: 'customer_report', sql: 'DROP TABLE sensors' })).status, 200)
+  assert.deepEqual(seen.at(-1), { op: 'customer_report', env: 'stage', actor: 'admin' })
+})

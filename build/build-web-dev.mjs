@@ -49,10 +49,18 @@ function build(name, extraEnv) {
 
 const want = Object.keys(VARIANTS)
 mkdirSync(OUT, { recursive: true })
+// Progress file spec-web's Web build card polls; written here so nightly and button builds both show.
+const STATE = resolve(OUT, 'rebuild.json')
+const startedAt = new Date().toISOString()
+const writeState = (s) => { try { writeFileSync(STATE, JSON.stringify(s, null, 2) + '\n') } catch { /* status only */ } }
+writeState({ running: true, startedAt, pid: process.pid })
 
 let commit = null, branch = null, version = null
 try { commit = execSync('git rev-parse --short HEAD', { cwd: ROOT }).toString().trim() } catch { /* best effort */ }
 try { branch = execSync('git branch --show-current', { cwd: ROOT }).toString().trim() } catch { /* best effort */ }
+// Counted so the card can say the build includes uncommitted work (it builds the working tree as it is).
+let uncommitted = null
+try { uncommitted = execSync('git status --porcelain', { cwd: ROOT }).toString().split('\n').filter(Boolean).length } catch { /* best effort */ }
 try { version = JSON.parse(readFileSync(resolve(ROOT, 'version.json'), 'utf8')).version ?? null } catch { /* optional */ }
 
 const results = {}
@@ -62,8 +70,10 @@ const manifestPath = resolve(OUT, 'manifest.json')
 let prev = {}
 try { prev = JSON.parse(readFileSync(manifestPath, 'utf8')) } catch { /* first run */ }
 const now = new Date().toISOString()
-const manifest = { ...prev, commit, branch, version }
+const manifest = { ...prev, commit, branch, version, uncommitted }
 for (const name of want) if (results[name]) manifest[name] = { builtAt: now }
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
 console.log('[build-web-dev] done', JSON.stringify(results))
-process.exit(Object.values(results).every(Boolean) ? 0 : 1)
+const ok = Object.values(results).every(Boolean)
+writeState({ running: false, startedAt, finishedAt: new Date().toISOString(), ok })
+process.exit(ok ? 0 : 1)

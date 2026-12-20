@@ -19,11 +19,12 @@
  *   gen/audio-output/<...>/<file>            a raw generation output / review-batch variant
  */
 import { resolve, dirname, relative, sep, extname, basename } from 'node:path'
-import { readdir, stat, readFile, writeFile, rename, mkdir } from 'node:fs/promises'
+import { readdir, stat, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { CATALOG, CATALOG_BY_NAME } from './audio-catalog.mjs'
 import { previewPrompt } from './audio-prompt.mjs'
+import { replaceFile } from './replace-file.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const ROOT = resolve(HERE, '..', '..')
@@ -77,7 +78,7 @@ async function writeJsonAtomic(file, data) {
   await mkdir(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await writeFile(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8')
-  await rename(tmp, file)
+  await replaceFile(tmp, file)
 }
 
 // Writes within ONE process are serialized so two quick PUTs can't lose an
@@ -374,6 +375,6 @@ export async function writeAudioSelectionManifest() {
   await mkdir(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await writeFile(tmp, JSON.stringify(out, null, 2) + '\n', 'utf8')
-  await rename(tmp, file)
+  await replaceFile(tmp, file)
   return out
 }

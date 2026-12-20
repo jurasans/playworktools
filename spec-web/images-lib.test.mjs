@@ -91,7 +91,7 @@ describe('art sets', () => {
     const { listImages } = await import('./images-lib.mjs')
     const crane = (await listImages()).assets.filter((a) => a.set === 'craneclaw')
     const expected = [
-      ...Array.from({ length: 10 }, (_, i) => `bg_${i + 1}`), 'machine', 'claw_open', 'claw_closed', 'claw_holding', 'chute', 'chute_active',
+      ...Array.from({ length: 10 }, (_, i) => `bg_${i + 1}`), 'machine', 'chute',
       ...['teddy', 'rabbit', 'ball', 'robot', 'car', 'star', 'gift', 'duck', 'alien'].map((p) => `prize_${p}`),
     ].map((n) => `public/images/craneclaw/${n}.webp`)
     expect(crane.map((a) => a.target).sort()).toEqual(expected.sort())

@@ -1,7 +1,7 @@
 {
   "id": "WI-6",
   "domain": "app",
-  "status": "working",
+  "status": "done",
   "title": "Crane Claw",
   "createdBy": "Tomer",
   "createdAt": "2026-12-10T15:04:16.917Z",
@@ -1688,14 +1688,26 @@
       "kind": "docs",
       "subject": "chore(WI-6): S-342 to S-345 to QA; S-346 waits for the art and audio picks",
       "at": "2026-12-10T16:04:41.024Z"
+    },
+    {
+      "sha": "1cda074a386308d5b3a4b5aec29ff24c9f6cbfff",
+      "kind": "feature",
+      "subject": "feat(WI-6): integrate the chosen Crane Claw art (S-346)",
+      "at": "2026-12-13T13:56:57.662Z"
+    },
+    {
+      "sha": "53f427d",
+      "kind": "fix",
+      "subject": "Crane Claw back to programmer art, backgrounds kept (S-346)",
+      "at": "2026-12-13T15:41:45.537Z"
     }
   ],
   "runs": {
     "analyze": "run-20261210T150417-9290",
     "respec": "run-20261210T152547-cb67",
-    "develop": "run-20261210T153103-726c"
+    "develop": "run-20261213T145100-1de0"
   },
-  "qaReport": null,
+  "qaReport": "Tests: npm run verify 828 pass; e2e/craneclaw.spec.ts pass; game played on the mock ball after the programmer-art change (53f427d). Look: the claw, machine floor, prizes and chute are drawn in code; only the 10 stage backgrounds are pictures, dimmed and kept outside the floor. Review the sounds in Assets -> Audio (drop, chute move, stage complete, music). Not verified: real PLAYBALL hardware (tilt feel, pressure thresholds), by-ear sound quality. To ask for more fixes, use Send back with the reason.",
   "log": [
     {
       "at": "2026-12-10T15:04:16.917Z",
@@ -1832,11 +1844,51 @@
     {
       "at": "2026-12-10T16:04:41.145Z",
       "text": "Crane Claw is built and verified; waiting for a person to generate and pick its art and sounds"
+    },
+    {
+      "at": "2026-12-10T16:04:47.719Z",
+      "text": "The run stopped to wait for a person: Crane Claw is built and in the Nightly debug APK and web build, with drawn placeholder art, placeholder sounds and no music. Please:"
+    },
+    {
+      "at": "2026-12-13T13:52:40.299Z",
+      "text": "Tomer resumed the run"
+    },
+    {
+      "at": "2026-12-13T13:56:57.663Z",
+      "text": "commit 1cda074 (feature): feat(WI-6): integrate the chosen Crane Claw art (S-346)"
+    },
+    {
+      "at": "2026-12-13T13:57:02.801Z",
+      "text": "The run stopped to wait for a person: Crane Claw art is integrated. Still needed in spec-web: Assets -> Images: choose the 5 unselected craneclaw assets. Assets -> Audio: generate and Keep one clip "
+    },
+    {
+      "at": "2026-12-13T14:38:03.279Z",
+      "text": "Claw art dropped: claw drawn in code with animated prongs; one chute picture, highlight drawn in code. Waiting only for the chute pick and the Crane Claw audio."
+    },
+    {
+      "at": "2026-12-13T14:51:00.125Z",
+      "text": "ilia resumed the run"
+    },
+    {
+      "at": "2026-12-13T14:55:59.271Z",
+      "text": "The work is finished, waiting for QA"
+    },
+    {
+      "at": "2026-12-13T15:41:45.538Z",
+      "text": "commit 53f427d (fix): Crane Claw back to programmer art, backgrounds kept (S-346)"
+    },
+    {
+      "at": "2026-12-13T15:41:45.659Z",
+      "text": "Owner decision after QA review: programmer art except the 10 backgrounds (dimmed 45% toward the stage colour, never over the opaque code-drawn floor). Machine, prize and chute pictures removed from the game; their picks stay in the Images tab, parked (selection.json 'parked' note, craneclaw-promote."
+    },
+    {
+      "at": "2026-12-16T13:40:44.113Z",
+      "text": "Tomer confirmed it done"
     }
   ],
   "sentBack": null,
   "lastError": null,
-  "runSummary": "- Crane Claw spec — rewritten and waiting for your review in spec-web — commit `51f3bf4` `spec(WI-6): rewrite Crane Claw`; no ticket, code, manual or push\n- What moved — the brief is now a `## Crane Claw` section in `games.md` — settings, results, sounds and analytics went to their own spec documents; `CLAUDE.md` and `SPEC.md` list the game\n- Checks — searched the spec for the new entries and checked line endings — no tests run, since only text changed\n- Please decide — diagonal movement can be faster than straight — your \"same as Roll the Ball\" answer overrides the brief's rule; marked Open\n- Please decide — finishing the game uses the existing game-over sound — marked Open, say if you want a new clip\n- Please check — my own defaults — Special star drawn at normal size; a prize set down after a pause isn't an attempt; Tilt Range presets copy Roll the Ball's (35/45/60/70°)\n- Extra fix — `tests-and-gating.md` said a new test resets the squeeze threshold to 50% — the code doesn't do that, so I corrected the text\n- Next — confirm the spec, then press Start working — older ticket S-262 is superseded and needs closing by a person once the new tickets exist",
+  "runSummary": "- WI-6 Crane Claw: done and handed over to QA (S-346 in-qa, `work.mjs in-qa` run). Commits: 9b61622 claw drawn in code, 1f24bfc picked assets, 22339be spec note, 9fc30f7 hand-over.\n- Assets: promoted the picked chute art, the drop, chute-move and stage-complete sounds and the `craneclaw` music loop. `craneclaw` is out of `NO_MUSIC`.\n- Checks: `npm run verify` passes (828 tests) and `e2e/craneclaw.spec.ts` passes. I did not rebuild the APK in this run, so the QA report's build line relies on the earlier run.\n- Needs a person: check the new chute art and sounds in spec-web, Assets → Images and Assets → Audio, and tilt feel and squeeze thresholds on a real PLAYBALL.\n- Needs a person: the earlier note listed 5 art assets as unselected. This run's check showed only the chute pending, but I did not recheck the remaining assets in the Images tab.\n- Left alone: `docs/spec/backend-and-feedback.md` and `docs/spec/sound-music.md` still have uncommitted edits from other work. The hand-over commit also includes the S-347 Manage-tool entry from `SPEC_STUBS.md`.\n- Left alone: `work-items/WI-6.json` is not tracked in git, so it isn't in any commit.",
   "rewriteStartedAt": "2026-12-10T15:25:47.451Z",
   "rewrittenBy": "Tomer",
   "specReviewAt": "2026-12-10T15:28:10.713Z",
@@ -1844,5 +1896,9 @@
   "specApprovedBy": "Tomer",
   "specFeedback": null,
   "workStartedAt": "2026-12-10T15:31:03.791Z",
-  "workedBy": "Tomer"
+  "workedBy": "Tomer",
+  "waitingHuman": null,
+  "integratedAt": "2026-12-13T14:55:59.270Z",
+  "doneBy": "Tomer",
+  "doneAt": "2026-12-16T13:40:44.112Z"
 }

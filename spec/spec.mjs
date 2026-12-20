@@ -1069,12 +1069,19 @@ function cmdNextId(doc, parsed) { console.log(nextId(parsed)) }
  * Use `S-NEW` as the id in a heading to have one allocated; a batch of S-NEW
  * stubs gets consecutive ids.
  */
+// Pasted titles arrive with markdown debris ("# STUB:", "###"); only letters/digits may start or end one.
+function cleanTitle(t) {
+  let p
+  do { p = t; t = t.replace(/^[\s#*_>~|:-]+/, '').replace(/^STUB:\s*/i, '').replace(/[\s#*_~|:;,.-]+$/, '') } while (t !== p)
+  return t
+}
+
 function registerStubs(doc, parsed, srcLines, flags) {
   const heads = []
   const headingRe = new RegExp(`^### STUB:\\s*(${ID_RE_FRAG}|S-NEW)\\s*[—–-]\\s*(.*)$`)
   srcLines.forEach((ln, i) => {
     const m = headingRe.exec(ln)
-    if (m) heads.push({ i, id: m[1], title: m[2].trim() })
+    if (m) heads.push({ i, id: m[1], title: cleanTitle(m[2].trim()) })
   })
   if (!heads.length) die('no `### STUB: <id> — <title>` headings found')
 
@@ -1156,7 +1163,7 @@ function cmdNew(doc, parsed, args, flags) {
   // knows exactly how they want it verified.
   const testsLine = flags.tests ? String(flags.tests).trim() : 'TBD'
   const srcLines = [
-    `### STUB: S-NEW — ${title}`,
+    `### STUB: S-NEW — ${cleanTitle(String(title))}`,
     '**Status:** deferred',
     '**CLAUDE.md section:** TBD',
     `**Change description:** ${text}`,
@@ -1207,7 +1214,7 @@ function stubMarkdownFromSpec(spec, index) {
   const id = spec.id && /^S-(\d+(-[a-z])?|NEW)$/.test(spec.id) ? spec.id : 'S-NEW'
   const status = spec.status && STATUSES.includes(spec.status) ? spec.status : 'deferred'
 
-  const lines = [`### STUB: ${id} — ${String(spec.title).trim()}`]
+  const lines = [`### STUB: ${id} — ${cleanTitle(String(spec.title).trim())}`]
   lines.push(`**Status:** ${status}`)
   if (spec.workItem) {
     if (!/^WI-\d+$/.test(spec.workItem)) die(`create-stub${where}: workItem must look like WI-12`)

@@ -57,6 +57,7 @@ import { previewPrompt } from './audio-prompt.mjs'
 import { STATE_FILES, SCREENSHOTS_DIRNAME, SCREENSHOT_TITLE_RE, screenshotNameRe, parseDevicesSrc, flattenPlaywrightJson, relFromTestName, testLayer, TEST_LAYERS } from './test-artifacts.mjs'
 import { rewriteNotes } from './images-rewrite.mjs'
 import { listGenQueue, moveGenJob } from './gen-queue.mjs'
+import { jobPrompt } from './gen-prompt.mjs'
 import { composePrompt, splitNotes } from '../../tools/generate/spacechase-prompts.mjs'
 import { createManage } from '../manage/web/routes.mjs'
 import { createRunnerStatus, RUNNER_OFFLINE_MESSAGE } from './runner-status.mjs'
@@ -686,7 +687,9 @@ async function stubBlock(id, domain) {
     // any sub-stubs nested inside it (unchanged from before) — its own "VIEW
     // RAW STUB BLOCK" button is meant to show the whole reopen history too.
     if (isSub && startsSubStub(lines[i])) { end = i; break }
-    if (startsTopStub(lines[i]) || /^#{1,2}\s/.test(lines[i])) { end = i; break }
+    // Pasted stub bodies carry their own `## Heading`s, so a top-level stub ends only at the next stub;
+    // a heading cut it short and hid its Open Questions.
+    if (startsTopStub(lines[i]) || (isSub && /^#{1,2}\s/.test(lines[i]))) { end = i; break }
   }
   return lines.slice(start, end).join('\n').trimEnd()
 }
@@ -1957,6 +1960,10 @@ const server = createServer(async (req, res) => {
 
     // The art and audio tabs share one queue (one GPU): both show it and reorder it here.
     if (path === '/api/gen-queue' && req.method === 'GET') return json(res, 200, await listGenQueue())
+    if (path === '/api/gen-queue/prompt' && req.method === 'GET') {
+      const p = await jobPrompt(url.searchParams.get('kind') === 'image' ? 'image' : 'audio', url.searchParams.get('id'))
+      return p ? json(res, 200, p) : json(res, 404, { error: 'no such job' })
+    }
     if (path === '/api/gen-queue/move' && req.method === 'POST') {
       let b
       try { b = await readBody(req) } catch (e) { return json(res, 400, { error: String(e.message || e) }) }
@@ -2222,7 +2229,21 @@ const server = createServer(async (req, res) => {
     if (path === '/api/webapp' && req.method === 'GET') {
       let manifest = {}
       try { manifest = JSON.parse(await readFile(WEBAPP_MANIFEST, 'utf8')) } catch { /* not built yet */ }
-      return json(res, 200, { path: WEBAPP_BASE, manifest })
+      return json(res, 200, { path: WEBAPP_BASE, manifest, rebuild: await webappRebuildState() })
+    }
+    // Rebuild the dev web build from the working tree as it is (uncommitted changes included). vite needs the host's node_modules.
+    if (path === '/api/webapp/rebuild' && req.method === 'POST') {
+      if (session.role !== 'admin') return json(res, 403, { error: 'admin only' })
+      if ((await webappRebuildState()).running) return json(res, 409, { error: 'the web build is already being rebuilt' })
+      if (runnerDown()) return json(res, 503, { error: RUNNER_OFFLINE_MESSAGE })
+      if (IN_DOCKER) {
+        let hostRes
+        try { hostRes = await fetch(`${HOST_RUNNER_URL}/webapp/rebuild`, { method: 'POST', headers: { 'x-runner-token': HOST_RUNNER_TOKEN } }) } catch { return json(res, 502, { error: 'Could not reach the host-runner. Start it on your PC: npm run spec:host-runner' }) }
+        if (!hostRes.ok) return json(res, 502, { error: `host-runner answered HTTP ${hostRes.status} (restart it so it knows /webapp/rebuild)` })
+      } else {
+        spawn(process.execPath, [resolve(ROOT, 'tools', 'build', 'build-web-dev.mjs')], { cwd: ROOT, stdio: 'ignore', detached: true }).unref()
+      }
+      return json(res, 200, { ok: true, started: true })
     }
 
     // Rebuild the four Downloads builds. Gradle needs the host, so in Docker the host-runner does it; progress is a state file.
@@ -2249,6 +2270,27 @@ const server = createServer(async (req, res) => {
         spawn(process.execPath, [resolve(ROOT, 'tools', 'spec', 'rebuild-builds.mjs'), ...(only ? ['--only', only] : [])], { cwd: ROOT, stdio: 'ignore', detached: true }).unref()
       }
       return json(res, 200, { ok: true, started: true })
+    }
+
+    // Manual translations behind the English: what the Build page's "Refresh translations" button would translate.
+    if (path === '/api/manual/pending' && req.method === 'GET') {
+      try {
+        const langs = {}
+        let items = 0
+        for (const lang of manualI18n.MANUAL_LANGS) {
+          const p = await manualI18n.syncPlan(ROOT, lang)
+          const n = p.groups.length + p.articles.reduce((k, a) => k + a.sections.length + (a.titleTodo ? 1 : 0), 0)
+          if (n) langs[lang] = n
+          items += n
+        }
+        const r = latestRun('translate-manual')
+        return json(res, 200, { items, langs, run: r ? runView(r) : null })
+      } catch (e) { return json(res, 500, { error: String(e.message || e) }) }
+    }
+    if (path === '/api/manual/translate' && req.method === 'POST') {
+      if (session.role !== 'admin') return json(res, 403, { error: 'admin only' })
+      const out = await launchRun('translate-manual', {})
+      return json(res, out.status || 200, out.body)
     }
 
     if (path === '/api/build' && req.method === 'GET') {
@@ -2754,6 +2796,14 @@ function stripAnsi(s) {
 const WEBAPP_BASE = '/web-build/'
 const WEBAPP_DIR = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'webapp', 'app')
 const WEBAPP_MANIFEST = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'webapp', 'manifest.json')
+const WEBAPP_REBUILD = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'webapp', 'rebuild.json')
+/** build-web-dev.mjs's progress file. A build killed mid-way never writes "done", so "running" older than 30 min counts as over. */
+async function webappRebuildState() {
+  let st = {}
+  try { st = JSON.parse(await readFile(WEBAPP_REBUILD, 'utf8')) } catch { /* never run */ }
+  if (st.running && Date.now() - Date.parse(st.startedAt) > 30 * 60 * 1000) st = { ...st, running: false, stale: true }
+  return st
+}
 const WEBAPP_PUBLIC_PREFIXES = ['/images/', '/audio/', '/videos/']
 const WEB_MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',

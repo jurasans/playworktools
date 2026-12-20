@@ -305,6 +305,8 @@ feedback and, when useful, rewrite it into descriptors by setting `promptOverrid
 (a string replacing the whole description) on the queued job before running the
 runner.
 
+The host-runner keeps `tools/generate/gen-queue-runner.mjs` running (art and audio, one job at a time), so a queued job starts on its own.
+
 ### Queue file — `tools/spec-web/documentation/state/audio-gen-queue.json`
 
 ```jsonc

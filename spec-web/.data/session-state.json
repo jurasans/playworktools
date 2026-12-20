@@ -1,6 +1,6 @@
 {
   "state": "ready",
-  "note": "- QA findings — both fixed, one cause — the chooser preselected every section, so tapping one removed it and tapping all three left Create PDF off; it now opens empty with check boxes.\n- Filters — also fixed a bug I found — Game and Test Results filters were printed in the PDF but every row was still exported.\n- Checks — all passed — npm run verify, 182 related browser tests (all 7 section combinations, a long history, a filtered export), web build, nightly debug APK.\n- Commits — local, not pushed — 9605043 chooser fix, 248102e filter fix, 096be44 spec, 1426ff6 hand-over; WI-6, S-340 and S-341 are in QA.\n- QA for you — please retry the export in /web-build/ or the debug APK — Share Sheet, Hebrew/CJK text and memory on a real tablet are not verified.\n- Uncommitted work — needs a person — S-337 and other earlier changes are still uncommitted and I left them out of my commits; the tests and builds included them, and the PDF work depends on S-337.\n- Manual — English updated only — other languages are stale until someone refreshes them from the Build page.",
+  "note": "- refresh manual translations — cancelled — stopped",
   "checklist": null,
-  "updatedAt": "2026-12-10T10:34:02.198Z"
+  "updatedAt": "2026-12-20T07:13:07.626Z"
 }

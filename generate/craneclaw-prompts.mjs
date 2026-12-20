@@ -25,16 +25,10 @@ export const GROUPS = {
     vars: ['crane machine frame with empty playfield'],
     out: 'data/craneclaw/machine', w: 1344, h: 768,
   },
-  claw: {
-    prompt: `{{VAR}}, shiny chrome and red arcade crane claw grabber with three prongs, looking straight down on its round hub, ${LOOK}, ${SPRITE}`,
-    neg: `${SPRITE_NO}, robot arm, animal claw, cable, rope`,
-    vars: ['claw open with prongs spread wide', 'claw closed with prongs pinched together', 'claw holding with prongs curled around an empty gap'],
-    out: 'data/craneclaw/claw', w: 1024, h: 1024,
-  },
   chute: {
     prompt: `{{VAR}}, square prize delivery chute opening in the floor of an arcade crane machine, raised colorful rim around a deep hole, ${LOOK}, ${SPRITE}`,
     neg: `${SPRITE_NO}, toys, claw`,
-    vars: ['chute idle with a calm blue rim', 'chute highlighted with a bright glowing golden rim and lights'],
+    vars: ['chute idle with a calm blue rim'],
     out: 'data/craneclaw/chute', w: 1024, h: 1024,
   },
   prize: {

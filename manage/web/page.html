@@ -119,6 +119,7 @@ body.ask-half .banner{margin-left:4.2rem;margin-right:0;max-width:calc(50vw - 5.
     <div class="card" id="searchbar"><div class="row"><input id="q" placeholder="Search" size="54"><button id="go">Search</button><span id="info" class="dim"></span><span style="flex:1"></span><button id="newballs">+ Create new balls</button></div></div>
     <div class="card" id="results"></div>
     <div class="card" id="metrics" hidden></div>
+    <div class="card" id="report" hidden></div>
     <div class="card" id="pendingcard"><b>Pending changes</b> <span id="count" class="dim"></span><div id="pending"></div><div class="row"><button id="review" disabled>Review &amp; apply…</button><button id="clear" class="ghost">Discard all</button></div></div>
   </div>
 </main>
@@ -207,15 +208,16 @@ async function refresh() {
     load()
   }
 }
-const load = () => (S.tab === 'metrics' ? drawMetrics() : search())
+const load = () => (S.tab === 'metrics' ? drawMetrics() : S.tab === 'report' ? loadReport() : search())
 function drawTabs() {
-  const m = S.tab === 'metrics'
+  const m = S.tab === 'metrics' || S.tab === 'report'
   for (const id of ['searchbar', 'results', 'pendingcard']) $(id).hidden = m
-  $('metrics').hidden = !m
+  $('metrics').hidden = S.tab !== 'metrics'
+  $('report').hidden = S.tab !== 'report'
   $('newballs').hidden = S.tab !== 'balls'
   $('q').placeholder = S.tab === 'balls' ? 'Search ids, licenses, devices, customers, or v1 / v2 / v3 (2+ characters, any case)' : 'Search customer names and invoice numbers (2+ characters, any case)'
   const t = $('tabs'); t.replaceChildren()
-  for (const [id, label] of [['balls', 'Balls'], ['customers', 'Customers'], ['metrics', 'Metrics']]) t.append(el('button', { className: S.tab === id ? 'on' : '', on: { click: () => { S.tab = id; $('q').value = ''; drawTabs(); load() } } }, label))
+  for (const [id, label] of [['balls', 'Balls'], ['customers', 'Customers'], ['metrics', 'Metrics'], ['report', 'Customer report']]) t.append(el('button', { className: S.tab === id ? 'on' : '', on: { click: () => { S.tab = id; $('q').value = ''; drawTabs(); load() } } }, label))
   drawPending()
 }
 
@@ -280,6 +282,55 @@ async function drawMetrics() {
   box.replaceChildren(head, el('h3', {}, 'API Gateway'), ...apis, el('h3', {}, 'Lambdas'), lam,
     el('h3', {}, 'Per ball (register route only)'), el('div', { className: 'dim' }, `${t.scanned} log lines read${t.capped ? ' (capped: newest part of the window may be missing, pick a shorter one)' : ''}.`), balls,
     el('h3', {}, 'Latest register logs'), lines)
+}
+// Customer report tab: one read, then filter, sort and CSV happen in the page so typing never hits the database.
+const REP = { data: null, filter: '', sort: { key: 'total', dir: 'desc' } }
+const REP_COLS = [['customer', 'Customer ID'], ['v1', 'v1'], ['v2', 'v2'], ['v3', 'v3'], ['total', 'Total']]
+async function loadReport() {
+  show('')
+  $('report').replaceChildren(loading('counting balls…'))
+  const r = await run('customer_report')
+  if (!r.ok) { show(r.error || 'report failed'); $('report').replaceChildren(); return }
+  REP.data = r
+  drawReport()
+}
+function reportRows() {
+  const f = REP.filter.trim().toLowerCase()
+  const { key, dir } = REP.sort
+  const rows = REP.data.rows.filter((r) => !f || r.customer.toLowerCase().includes(f))
+  const cmp = key === 'customer' ? (a, b) => a.customer.localeCompare(b.customer) : (a, b) => a[key] - b[key] || a.customer.localeCompare(b.customer)
+  // The no-customer row always stays last: it is not a customer, so it should never rank among them.
+  return rows.sort((a, b) => (a.none - b.none) || (dir === 'asc' ? cmp(a, b) : cmp(b, a)))
+}
+function reportCsv(rows) {
+  const q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v))
+  const lines = [REP_COLS.map(([, l]) => l), ...rows.map((r) => REP_COLS.map(([k]) => r[k]))].map((l) => l.map(q).join(','))
+  const a = el('a', { href: URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })), download: `customer-report-${S.env}-${new Date().toISOString().slice(0, 10)}.csv` })
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+function drawReport() {
+  const rows = reportRows()
+  const sum = (k) => rows.reduce((n, r) => n + r[k], 0)
+  const head = el('tr', {}, REP_COLS.map(([key, label]) => {
+    const on = REP.sort.key === key
+    return el('th', { className: 'sortable', title: 'Sort by ' + label, on: { click: () => { REP.sort = { key, dir: on && REP.sort.dir === 'desc' ? 'asc' : on ? 'desc' : key === 'customer' ? 'asc' : 'desc' }; drawReport() } } },
+      label, on ? (REP.sort.dir === 'asc' ? ' ▲' : ' ▼') : '')
+  }))
+  const openBalls = (r) => { S.tab = 'balls'; $('q').value = r.customer; drawTabs(); search(0) }
+  const body = rows.map((r) => el('tr', {},
+    el('td', {}, r.none ? el('span', { className: 'dim' }, r.customer) : el('a', { href: '#', title: 'Show these balls', on: { click: (e) => { e.preventDefault(); openBalls(r) } } }, r.customer)),
+    ...['v1', 'v2', 'v3'].map((k) => el('td', { className: r[k] ? '' : 'dim', style: 'text-align:center' }, r[k])),
+    el('td', { style: 'text-align:center;font-weight:700' }, r.total)))
+  const foot = el('tr', { style: 'font-weight:700;border-top:2px solid var(--line)' }, el('td', {}, `Total (${rows.length} rows)`),
+    ...['v1', 'v2', 'v3', 'total'].map((k) => el('td', { style: 'text-align:center' }, sum(k))))
+  const input = el('input', { placeholder: 'Filter customers (any case)', size: 34, value: REP.filter, on: { input: (e) => { REP.filter = e.target.value; drawReport(); $('repq').focus() } } })
+  input.id = 'repq'
+  const bar = el('div', { className: 'row' }, input,
+    el('button', { className: 'ghost', on: { click: loadReport } }, 'Refresh'),
+    el('button', { className: 'ghost', on: { click: () => reportCsv(rows) } }, 'Download CSV'),
+    el('span', { className: 'dim' }, 'v1 = version empty or 1 (never registered by a newer app). Names are grouped exactly as stored, so two spellings are two rows. Click a name to see its balls.'))
+  $('report').replaceChildren(bar, el('table', {}, head, ...body, foot))
+  const i = $('repq'); i.setSelectionRange(i.value.length, i.value.length)
 }
 // On a phone the banner, env bar and tabs fill the screen above the search box, so bring the box (and, after a search, the results) to the top.
 const phone = () => window.matchMedia('(max-width:700px)').matches

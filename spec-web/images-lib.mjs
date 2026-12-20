@@ -5,10 +5,11 @@
  * promoted into public/images/<game> by tools/generate/<game>-promote.mjs. Zero dependencies.
  */
 import { resolve, dirname, extname, sep } from 'node:path'
-import { readdir, readFile, writeFile, rename, mkdir, stat } from 'node:fs/promises'
+import { readdir, readFile, writeFile, mkdir, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { IMAGE_CATALOG, CATALOG_BY_ASSET } from './images-catalog.mjs'
+import { replaceFile } from './replace-file.mjs'
 import { composePrompt, ALL_GROUPS, ART_SETS, setOfGroup } from '../../tools/generate/spacechase-prompts.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -103,7 +104,7 @@ export function updateImageState(mutator) {
     await mkdir(dirname(IMG_STATE_FILE), { recursive: true })
     const tmp = `${IMG_STATE_FILE}.${process.pid}.${Date.now()}.tmp`
     await writeFile(tmp, JSON.stringify(state, null, 2) + '\n', 'utf8')
-    await rename(tmp, IMG_STATE_FILE)
+    await replaceFile(tmp, IMG_STATE_FILE)
     return result
   }
   const next = chain.then(run, run)
@@ -124,7 +125,7 @@ export function updateImageQueue(mutator) {
     await mkdir(dirname(IMG_QUEUE_FILE), { recursive: true })
     const tmp = `${IMG_QUEUE_FILE}.${process.pid}.${Date.now()}.tmp`
     await writeFile(tmp, JSON.stringify(q, null, 2) + '\n', 'utf8')
-    await rename(tmp, IMG_QUEUE_FILE)
+    await replaceFile(tmp, IMG_QUEUE_FILE)
     return result
   }
   const next = qchain.then(run, run)
@@ -186,6 +187,11 @@ export async function writeSelectionManifest() {
   return out
 }
 
+/** Sets whose picks stay on record but must not go into the game; selection.json says so, since agents act on it. */
+export const PARKED_SETS = {
+  craneclaw: 'PARKED: Crane Claw uses programmer art by the owner\'s decision (2026-12-13), except the 10 backgrounds, which stay in the game. Do not promote or integrate the other picks; craneclaw-promote.mjs refuses without --force.',
+}
+
 async function writeSetManifest(set, listing, state) {
   const dir = SET_DIRS[set]
   const assets = listing.assets.filter((a) => a.cataloged && a.set === set).map((a) => {
@@ -201,6 +207,7 @@ async function writeSetManifest(set, listing, state) {
   })
   const out = {
     generatedAt: new Date().toISOString(),
+    ...(PARKED_SETS[set] ? { parked: PARKED_SETS[set] } : {}),
     howToIntegrate: `Assets with status "selected" are chosen and not yet in the game. Run \`node tools/generate/${set}-promote.mjs\` (add --dry-run to preview): it writes the in-use version of each to \`target\`, runs gen:assets and marks it integrated. Commit the webp files and wire any new asset into the game code. A person then presses Complete in spec-web Assets -> Images.`,
     assets,
   }
@@ -208,6 +215,6 @@ async function writeSetManifest(set, listing, state) {
   const file = resolve(dir, 'selection.json')
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   await writeFile(tmp, JSON.stringify(out, null, 2) + '\n', 'utf8')
-  await rename(tmp, file)
+  await replaceFile(tmp, file)
   return out
 }

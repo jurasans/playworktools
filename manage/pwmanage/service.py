@@ -8,7 +8,7 @@ from .audit import Audit
 from .config import ENVS, MAX_ROWS, TIERS, env_for
 from .search import UserError
 
-READ_OPS = ("search_sensors", "list_licenses", "search_customers", "customer_schema")
+READ_OPS = ("search_sensors", "list_licenses", "search_customers", "customer_schema", "customer_report")
 ALL_OPS = READ_OPS + ("preview", "apply", "info", "metrics") + ask.OPS + analytics_db.OPS
 RETRIES = 3
 
@@ -29,6 +29,8 @@ def _read(conn, op, request):
                                        request.get("sort"), request.get("dir"))
     if op == "customer_schema":
         return {"columns": [{"name": n, "type": t} for n, t in search.customer_schema(conn)]}
+    if op == "customer_report":
+        return search.customer_report(conn)
     schema = search.customer_schema(conn)
     return {"lines": actions.describe(conn, request.get("actions"), schema)}
 

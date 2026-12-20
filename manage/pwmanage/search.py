@@ -167,6 +167,33 @@ def search_customers(conn, query="", limit=None, offset=None, sort=None, directi
     return {"total": total, "columns": columns, "rows": rows}
 
 
+NO_CUSTOMER = "(no customer)"
+
+
+def customer_report(conn):
+    """Balls per customer id by API tag (same buckets as api_tag), plus customers with no ball and balls with none.
+
+    GROUP BY on the raw id keeps two spellings of one name apart, so a typo shows up instead of being merged.
+    """
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT NULLIF(TRIM(customer_id), ''), "
+        "SUM(CASE WHEN version IS NULL OR version <= 1 THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN version = 2 THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN version >= 3 THEN 1 ELSE 0 END), COUNT(*) "
+        "FROM sensors GROUP BY NULLIF(TRIM(customer_id), '')"
+    )
+    rows = {cid: [int(v1), int(v2), int(v3), int(total)] for cid, v1, v2, v3, total in cursor.fetchall()}
+    cursor.execute("SELECT id FROM customers")
+    for (cid,) in cursor.fetchall():
+        rows.setdefault(cid, [0, 0, 0, 0])
+    out = [{"customer": cid or NO_CUSTOMER, "none": cid is None, "v1": c[0], "v2": c[1], "v3": c[2], "total": c[3]}
+           for cid, c in rows.items()]
+    out.sort(key=lambda r: (r["none"], -r["total"], r["customer"].lower(), r["customer"]))
+    totals = {k: sum(r[k] for r in out) for k in ("v1", "v2", "v3", "total")}
+    return {"rows": out, "totals": totals}
+
+
 def customer_schema(conn):
     """(column, data_type) of customers as the database reports them: the only source of column names."""
     cursor = conn.cursor()

@@ -1,0 +1,300 @@
+{
+  "id": "WI-9",
+  "domain": "app",
+  "status": "done",
+  "title": "Nothing in a run translates. No skill, sub-agent, Start working phase or nightly (+2 more)",
+  "createdBy": "Tomer",
+  "createdAt": "2026-12-18T08:17:07.366Z",
+  "changes": [
+    {
+      "doc": "spec/navigation-and-manual",
+      "title": "Navigation & in-app manual",
+      "by": [
+        "Tomer"
+      ],
+      "hunks": [
+        {
+          "aStart": 51,
+          "bStart": 51,
+          "lines": [
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": " ",
+              "s": "- **Agents write only `docs/manual/en/`.** Every skill run that implements something (`finish-ready-stubs`, `spec-work-item`, a sub-agent) updates the English manual and decides the analytics **in the same step**, and records both with `node tools/spec/spec.mjs docs <id> --manual=\"<slugs | none — reason>\" --analytics=\"<tracked | none — reason>\" --spec=\"<docs/spec/x.md[#section][, ...] | none — reason>\"`. `spec.mjs status <id> in-qa` is refused until all three (spec, manual, analytics) are recorded and every named article exists (backend registry excluded). No agent hand-edits another language folder or `tools/spec-web/documentation/manual-i18n/`."
+            },
+            {
+              "t": "-",
+              "s": "- **Nothing in a run translates.** No skill, sub-agent, Start working phase or nightly stage translates the manual, by hand or with a model (Ollama was removed on 8 Dec 2026: slow, and it competed for the machine's memory; the Translate phase of Start working went with it). A run that edits the English only leaves the other languages stale. **Planned, not built yet:** the Build page marks every build whose bundled manual is stale (`sync --check` fails for it) and has a button that a person presses to refresh the translations; the nightly's summary already warns when translations are out of date."
+            },
+            {
+              "t": "+",
+              "s": "- **Nothing in a run translates.** No skill, sub-agent, Start working phase or nightly stage translates the manual, by hand or with a model (Ollama was removed on 8 Dec 2026: slow, and it competed for the machine's memory; the Translate phase of Start working went with it). A run that edits the English only leaves the other languages stale; the nightly's summary warns when translations are out of date."
+            },
+            {
+              "t": "+",
+              "s": "- **The one exception: the Build page's *Refresh translations* button (spec-web, Downloads → Build).** The page shows how many manual items (sections, titles, group names) are behind the English, per language (`GET /api/manual/pending`, the same `syncPlan` as `sync --check`), and warns that a build made now ships them in English. An admin presses *Refresh translations* (`POST /api/manual/translate`, a headless run of kind `translate-manual`, one run at a time like every other run): the `translate-manual` skill exports the pending items, translates them into all 10 languages using the app's own labels, saves them with `apply` and checks `sync --check`. It never commits. Only a person's press starts it; no other run, skill or agent may. A build bundles the new translations only once it is rebuilt."
+            },
+            {
+              "t": " ",
+              "s": "- **People may still review.** The spec-web Manual translation tab (Assets) stays for a human to correct a machine translation; a corrected section is not overwritten until its English source changes."
+            },
+            {
+              "t": " ",
+              "s": ""
+            }
+          ]
+        }
+      ],
+      "added": 2,
+      "removed": 1
+    },
+    {
+      "doc": "spec/spec-web-agent-runs",
+      "title": "spec-web agent runs",
+      "by": [
+        "Tomer"
+      ],
+      "hunks": [
+        {
+          "aStart": 5,
+          "bStart": 5,
+          "lines": [
+            {
+              "t": " ",
+              "s": "## Decisions"
+            },
+            {
+              "t": " ",
+              "s": ""
+            },
+            {
+              "t": "-",
+              "s": "- **One generic run layer, not one script per skill.** A \"run\" is `{id, kind, prompt, status, startedAt, finishedAt, exitCode, pid, steps[], error, params, summary}` stored under `tools/spec-web/documentation/state/runs/<id>.json` with its log beside it. `kind` is `finish-stubs`, `analyze`, `respec`, `develop` or `categorize` (the Stubs tab's AI categorizer, skill `categorize-stubs`) (`KINDS` in `runs-lib.mjs`). Only one run at a time (the working tree is shared); a second start returns 409 with the active run."
+            },
+            {
+              "t": "+",
+              "s": "- **One generic run layer, not one script per skill.** A \"run\" is `{id, kind, prompt, status, startedAt, finishedAt, exitCode, pid, steps[], error, params, summary}` stored under `tools/spec-web/documentation/state/runs/<id>.json` with its log beside it. `kind` is `finish-stubs`, `analyze`, `respec`, `develop` `categorize` (the Stubs tab's AI categorizer, skill `categorize-stubs`), `feature` or `translate-manual` (the Build page's *Refresh translations* button, skill `translate-manual`, `docs/spec/navigation-and-manual.md`) (`KINDS` in `runs-lib.mjs`). Only one run at a time (the working tree is shared); a second start returns 409 with the active run."
+            },
+            {
+              "t": " ",
+              "s": "- **Where it executes: the host.** Docker spec-web never spawns `claude`. It asks `tools/spec/host-runner.mjs` (reached by `host.docker.internal`, same token model as the test runner) which spawns the worker on the PC. A bare `node server.mjs` spawns the same worker directly (`launchRun` in `server.mjs`). A remote machine later is a different `HOST_RUNNER_URL`; nothing else changes."
+            },
+            {
+              "t": " ",
+              "s": "- **Every run is visible.** On Windows `startWorker` (`runs-lib.mjs`, used by `server.mjs` and `host-runner.mjs`) opens a console window (`tools/spec/run-window.cmd`) that is the worker itself: it shows the run header and prompt, each step as it happens, and Claude's longer messages in full, then stays 2 minutes after the run ends (any key closes it; closing it earlier stops the run). `SPEC_WEB_HIDDEN_WORKER=1` runs hidden for smoke tests; on other systems the worker runs hidden and `state/runs/<id>.log` is the record."
+            }
+          ]
+        }
+      ],
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "doc": "spec/trainer",
+      "title": "Trainer overlay, settings, export",
+      "by": [
+        "Tomer"
+      ],
+      "hunks": [
+        {
+          "aStart": 108,
+          "bStart": 108,
+          "lines": [
+            {
+              "t": " ",
+              "s": "|---|---|"
+            },
+            {
+              "t": " ",
+              "s": "| Session Duration | All games except tugofwar (it ends by rounds; the saved `sessionDuration` is only a safety net sized from its pacing, S-256) and spacechase (it ends by stages, see below). craneclaw has its own range, 1–15 min, and it is the only thing that ends a Crane Claw session (its ten challenge stages loop until then) |"
+            },
+            {
+              "t": "-",
+              "s": "| Squeeze Threshold | All games except tugofwar (range 0–80%, widened to 0 for Roll the Ball's pass-over capture). In two-ball games it is greyed out in Raw force mode. In spacechase the range is 0–100% and the slider doubles as Force Threshold, continuously driving the ship's speed instead of a pass/fail gate. In craneclaw it is Target Force, range 10–100% |"
+            },
+            {
+              "t": "+",
+              "s": "| Target Force (labelled \"Squeeze Threshold\" before S-338) | All games except tugofwar and mirrormatch (range 0–80%, widened to 0 for Roll the Ball's pass-over capture). In two-ball games it is greyed out in Raw force mode. In spacechase the range is 0–100% and the slider doubles as Force Threshold, continuously driving the ship's speed instead of a pass/fail gate. In craneclaw the range is 10–100% with its own hint. **Label only (S-338):** the slider reads **Target Force** in every game and language, the same words as the in-game force meter marker (`game_target_force_label`), so the trainer sees one name for one thing. Nothing else changed: the `settings_squeeze_threshold` string key, `GameSettings`/`GameConfig.squeezeThreshold`, stored values, ranges, defaults, presets, gameplay and the analytics slider id `squeeze_threshold` are as before; the hint text is unchanged |"
+            },
+            {
+              "t": " ",
+              "s": "| Stability Threshold (0-100, default 50, independent of Squeeze Threshold) | spacechase — sensitivity of the ship's vertical deviation to accelerometer instability; 0 disables deviation entirely. Gain doubled (QA rework): the same slider range and default now map to twice the deviation at every setting, so presets feel more sensitive than before |"
+            },
+            {
+              "t": " ",
+              "s": "| Variable Force Mode (toggle, default OFF) · Variable Force Range (±10-50%, default ±20%, only relevant when the mode is on) | spacechase — fluctuates the live Target Force marker around Squeeze Threshold during each active stage |"
+            }
+          ]
+        }
+      ],
+      "added": 1,
+      "removed": 1
+    }
+  ],
+  "analysis": {
+    "summary": "Tomer documented two things that are already built and changed no behaviour. (1) The spec-web Build page's Refresh translations button: navigation-and-manual.md drops the 'Planned, not built yet' note and describes the built flow (GET /api/manual/pending with per-language counts from syncPlan, admin-only POST /api/manual/translate starting a translate-manual run, the translate-manual skill doing export/translate/apply/sync --check, never committing); spec-web-agent-runs.md adds the feature and translate-manual run kinds to the KINDS list. (2) trainer.md renames the Squeeze Threshold settings row to Target Force (S-338, done), records that it is a label-only change, and corrects the row to exclude mirrormatch as the code does. All three edits match the code, so this is a documentation-only work item; the respec pass only needs a small wording fix (missing comma in the KINDS list) and two optional cross-references.",
+    "impact": [
+      {
+        "file": "docs/spec/spec-web-agent-runs.md",
+        "sections": "Decisions, 'One generic run layer'",
+        "why": "Formatting only: the edited kind list reads '`develop` `categorize` (...)' with a missing comma; fix to a clean list matching KINDS in runs-lib.mjs (finish-stubs, analyze, categorize, respec, develop, feature, translate-manual)."
+      },
+      {
+        "file": "docs/spec/backend-and-feedback.md",
+        "sections": "Manual translation tab (spec-web, /assets/manual)",
+        "why": "Sibling sweep: this is the other paragraph that describes how manual translations are produced in spec-web; a one-line pointer to the Build page's Refresh translations run (docs/spec/navigation-and-manual.md) keeps the two in step. Optional, see question 1."
+      },
+      {
+        "file": "docs/spec/trainer.md",
+        "sections": "Settings Tab rows for spacechase (Stability Threshold, Variable Force Mode) and teamrocket (Rest Time · Squeeze Time · Squeeze Threshold)",
+        "why": "Sibling sweep on the renamed row: lines 111, 112 and 116 still call the same slider 'Squeeze Threshold'. Rename them to Target Force (with the label-only note already in the main row) so the table uses one name. Optional, see question 2."
+      },
+      {
+        "file": "docs/spec/games.md",
+        "sections": "Roll the Ball (line ~188), Dart Hit (~292), Matching Game (~339), Space Chase (~420), Mirror Match (~441)",
+        "why": "Same sibling sweep: these sections call the trainer slider 'Squeeze Threshold' as a UI label. Optional rename to Target Force (field name squeezeThreshold unchanged), see question 2."
+      }
+    ],
+    "conflicts": [
+      "None between the edit and the code. Notes for the run: (a) the S-338 code (src/locales/strings.csv settings_squeeze_threshold now 'Target Force' in all 11 languages, e2e/trainer-settings.spec.ts and e2e/game-settings-dialog.spec.ts) and the CLAUDE.md/SPEC_STUBS.md lines for it are uncommitted in the working tree and are not part of WI-9; respec must not stage them. (b) .claude/skills/translate-manual/ is untracked and tools/ is gitignored, so the built Refresh translations code is not in git history; no stub records it. (c) docs/spec/backend-and-feedback.md's Manual translation tab lists only "
+    ],
+    "codeGaps": [],
+    "moves": [],
+    "nonChanges": [
+      {
+        "file": "docs/spec/navigation-and-manual.md",
+        "sections": "Translations: 'Nothing in a run translates' and the new 'The one exception: the Build page's Refresh translations button'",
+        "evidence": "No stub (built outside the registry). Code: tools/spec-web/server.mjs GET /api/manual/pending (lines ~2297-2310, per-language counts from manualI18n.syncPlan over MANUAL_LANGS = 10 languages, plus latestRun('translate-manual')) and POST /api/manual/translate (admin only, launchRun('translate-manual'), one run at a time through the shared run layer); tools/spec-web/public/index.html manualTranslationsBar() ('Builds made now ship them in English', 'Rebuild to ship them'); tools/spec-web/runs-lib.mjs KINDS['translate-manual'] -> '/translate-manual'; .claude/skills/translate-manual/SKILL.md (expor"
+      },
+      {
+        "file": "docs/spec/spec-web-agent-runs.md",
+        "sections": "Decisions, 'One generic run layer'",
+        "evidence": "tools/spec-web/runs-lib.mjs KINDS contains finish-stubs, analyze, categorize, respec, develop, feature and translate-manual, exactly the kinds the edit lists."
+      },
+      {
+        "file": "docs/spec/trainer.md",
+        "sections": "Settings Tab, Target Force row",
+        "evidence": "S-338 (done). src/components/trainer/GameSettingsForm.tsx ~line 482: the slider is hidden for mirrormatch (and inside !isTugOfWarGame), labelled t('settings_squeeze_threshold') ('Target Force' in strings.csv, all languages) or settings_craneclaw_target_force with its own hint for craneclaw; max 80 / 100 for craneclaw, spacechase and normalized two-ball; disabled in raw two-ball mode; analytics trackSlider('squeeze_threshold'). Matches game_target_force_label on the in-game meter; hint settings_squeeze_threshold_hint unchanged. English manual docs/manual/en/trainer-settings.md already says Targ"
+      }
+    ],
+    "at": "2026-12-18T08:23:39.253Z"
+  },
+  "questions": [
+    {
+      "n": 1,
+      "blocking": false,
+      "text": "Should docs/spec/backend-and-feedback.md's Manual translation tab paragraph get a one-line pointer to the Build page's Refresh translations run, so both places that describe manual translations agree? Default if unanswered: yes, one sentence linking to docs/spec/navigation-and-manual.md.",
+      "answer": null
+    },
+    {
+      "n": 2,
+      "blocking": false,
+      "text": "The rest of the spec still names the same trainer slider 'Squeeze Threshold' (trainer.md rows for Space Chase and Team Rocket; games.md sections for Roll the Ball, Dart Hit, Matching Game, Space Chase, Mirror Match). Rename those UI-label mentions to Target Force too? Default if unanswered: yes, label mentions only; the field squeezeThreshold, the string key and the analytics id stay as they are.",
+      "answer": null
+    }
+  ],
+  "stubIds": [],
+  "commits": [
+    {
+      "sha": "b9ec507d85d563ad4b21ffc1e9156705a7944f4a",
+      "kind": "docs",
+      "subject": "docs(WI-9): document existing behaviour (Refresh translations, Target Force label)",
+      "at": "2026-12-18T08:24:22.738Z"
+    },
+    {
+      "sha": "f190839a67378b1e44c87d2a8339bc7285a6f6c6",
+      "kind": "spec",
+      "subject": "spec(WI-9): rewrite Refresh translations and Target Force cross-references",
+      "at": "2026-12-18T08:24:44.764Z"
+    }
+  ],
+  "runs": {
+    "analyze": "run-20261218T081707-4fc0",
+    "respec": "run-20261218T082357-03ab",
+    "develop": "run-20261218T082513-99d2"
+  },
+  "qaReport": "Documentation only: no code, stubs or manual changes. Tests: npm run verify pass (88 files, 850 tests). Build: not needed. Not verified: nothing device-related.",
+  "log": [
+    {
+      "at": "2026-12-18T08:17:07.367Z",
+      "text": "Tomer completed 3 document changes"
+    },
+    {
+      "at": "2026-12-18T08:17:07.943Z",
+      "text": "Claude started analyzing the spec against these changes"
+    },
+    {
+      "at": "2026-12-18T08:23:39.255Z",
+      "text": "Claude's analysis: 4 file(s) affected, 3 documentation-only, 2 question(s) (0 blocking)"
+    },
+    {
+      "at": "2026-12-18T08:23:57.517Z",
+      "text": "Tomer started the spec rewrite"
+    },
+    {
+      "at": "2026-12-18T08:24:22.739Z",
+      "text": "commit b9ec507 (docs): docs(WI-9): document existing behaviour (Refresh translations, Target Force label)"
+    },
+    {
+      "at": "2026-12-18T08:24:44.765Z",
+      "text": "commit f190839 (spec): spec(WI-9): rewrite Refresh translations and Target Force cross-references"
+    },
+    {
+      "at": "2026-12-18T08:24:44.861Z",
+      "text": "spec-web-agent-runs.md: fixed the run-kinds list (missing comma), now follows KINDS in runs-lib.mjs; feature kind points to feature-spec"
+    },
+    {
+      "at": "2026-12-18T08:24:44.958Z",
+      "text": "trainer.md: Space Chase (Stability Threshold, Variable Force) and Team Rocket rows renamed Squeeze Threshold -> Target Force (Q2 default)"
+    },
+    {
+      "at": "2026-12-18T08:24:45.055Z",
+      "text": "games.md: Roll the Ball, Dart Hit, Matching Game, Space Chase, Mirror Match slider label -> Target Force; field squeezeThreshold unchanged (Q2 default)"
+    },
+    {
+      "at": "2026-12-18T08:24:45.158Z",
+      "text": "backend-and-feedback.md: Manual translation tab now points to the Build page's Refresh translations run (Q1 default)"
+    },
+    {
+      "at": "2026-12-18T08:24:45.258Z",
+      "text": "No moves needed: Tomer's three edits were already in place and documentation-only, committed as-is in the docs commit"
+    },
+    {
+      "at": "2026-12-18T08:24:45.371Z",
+      "text": "The spec rewrite is finished and waiting for review"
+    },
+    {
+      "at": "2026-12-18T08:25:03.964Z",
+      "text": "Tomer confirmed the rewritten spec"
+    },
+    {
+      "at": "2026-12-18T08:25:13.553Z",
+      "text": "Tomer started the work"
+    },
+    {
+      "at": "2026-12-18T08:26:18.185Z",
+      "text": "The work is finished, waiting for QA"
+    },
+    {
+      "at": "2026-12-18T08:26:35.632Z",
+      "text": "Tomer confirmed it done"
+    }
+  ],
+  "sentBack": null,
+  "lastError": null,
+  "runSummary": "- The work item file isn't tracked in git, so there is nothing of WI-9 left to commit. The remaining modified files belong to S-338 or other work, not WI-9, and I left them unstaged.\n- WI-9 – documentation only: its edits describe the Refresh translations button, the `translate-manual` run kind and the Target Force label, all already built. No stubs, code or manual changes were needed.\n- Commits – the two commits from the earlier spec pass already exist: `b9ec507` (docs) and `f190839` (spec). I made no new commit because the work item file isn't tracked by git, so the final hand-over commit would be empty.\n- Checks – `npm run verify` passed (88 test files, 850 tests). I skipped e2e and the build because nothing in the app changed.\n- State – the QA report is stored and WI-9 is now `in-qa`.\n- Needs a person – confirm WI-9 in spec-web. The uncommitted S-338 changes (strings, e2e, CLAUDE.md, SPEC_STUBS.md) and the untracked `.claude/skills/translate-manual/` are not part of this work item and were not touched.",
+  "rewriteStartedAt": "2026-12-18T08:23:57.517Z",
+  "rewrittenBy": "Tomer",
+  "specReviewAt": "2026-12-18T08:24:45.370Z",
+  "specApprovedAt": "2026-12-18T08:25:03.963Z",
+  "specApprovedBy": "Tomer",
+  "specFeedback": null,
+  "workStartedAt": "2026-12-18T08:25:13.553Z",
+  "workedBy": "Tomer",
+  "integratedAt": "2026-12-18T08:26:18.184Z",
+  "doneBy": "Tomer",
+  "doneAt": "2026-12-18T08:26:35.632Z"
+}

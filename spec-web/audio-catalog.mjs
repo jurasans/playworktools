@@ -252,6 +252,13 @@ export const CATALOG = [
     request: { wi: 'WI-6', note: 'Placeholder: the live file is currently a copy of `level_up`. Generate options and pick its own sound.' },
     promptDesc: 'joyful short celebration jingle, rising bells and soft brass flourish with confetti sparkle', seconds: 1.8,
   },
+  {
+    name: 'crane_wrong', kind: 'sfx', title: 'Crane Claw — wrong selection',
+    triggers: ['Crane Claw: a prize the active challenge does not accept reaches the chute and is rejected. Must be clearly unlike the drop and delivery cues'],
+    screens: [],
+    request: { wi: 'WI-8', note: 'Placeholder: the live file is currently a copy of `crane_drop`. Generate options and pick its own sound.' },
+    promptDesc: 'short soft low double buzz blip, gentle toy game nope, flat error tone, brief and not harsh', seconds: 0.8,
+  },
 
   // ── Music (public/audio/music) — one looping bed per game ────────────────
   ...[

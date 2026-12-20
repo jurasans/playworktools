@@ -13,7 +13,7 @@ const MAX_TRIES = 5
 const LOCKOUT_MS = 15 * 60 * 1000
 const MAX_BODY = 128 * 1024
 const ENVS = ['stage', 'prod']
-const READ_OPS = new Set(['search_sensors', 'list_licenses', 'search_customers', 'customer_schema', 'metrics'])
+const READ_OPS = new Set(['search_sensors', 'list_licenses', 'search_customers', 'customer_schema', 'customer_report', 'metrics'])
 const FIELDS = ['query', 'field', 'limit', 'offset', 'sort', 'dir', 'hours', 'level']
 // Ask (WI-4): session ops pass straight through with only these fields; asking and re-running are rate limited below.
 const ASK_FIELDS = ['session', 'turn', 'title', 'search', 'archived']
