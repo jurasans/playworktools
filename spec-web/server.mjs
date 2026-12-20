@@ -54,6 +54,7 @@ import {
   audioMeta, audioNotes, setAudioComplete, writeAudioSelectionManifest,
 } from './audio-lib.mjs'
 import { previewPrompt } from './audio-prompt.mjs'
+import { STATE_FILES, SCREENSHOTS_DIRNAME, SCREENSHOT_TITLE_RE, screenshotNameRe, parseDevicesSrc, flattenPlaywrightJson, relFromTestName, testLayer, TEST_LAYERS } from './test-artifacts.mjs'
 import { rewriteNotes } from './images-rewrite.mjs'
 import { listGenQueue, moveGenJob } from './gen-queue.mjs'
 import { composePrompt, splitNotes } from '../../tools/generate/spacechase-prompts.mjs'
@@ -157,9 +158,9 @@ let locQueue = Promise.resolve()
 // Test-status: written by tools/spec/record-test-run.mjs after each unit/e2e
 // run — this server only ever READS it (no SPEC_STUBS.md-style write path needed,
 // it's disposable/regenerable, not the product's spec).
-const TEST_STATUS_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'test-status.json')
+const TEST_STATUS_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', STATE_FILES.status)
 // Live "Run Full Suite" progress — see README.md "Test running (host-runner)".
-const TEST_RUN_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'test-run.json')
+const TEST_RUN_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', STATE_FILES.run)
 const RUN_FULL_SUITE_SCRIPT = resolve(ROOT, 'tools', 'spec', 'run-full-suite.mjs')
 const AGENT_RUN_SCRIPT = resolve(ROOT, 'tools', 'spec', 'agent-run.mjs')
 const IN_DOCKER = process.env.SPEC_WEB_IN_DOCKER === '1'
@@ -174,7 +175,7 @@ const runnerDown = () => IN_DOCKER && runnerStatus.isOffline()
 // A `running:true` lock older than this is treated as abandoned.
 const TEST_RUN_STALE_MS = 30 * 60 * 1000
 // Screenshot browser: the device-matrix e2e suite's own output directory.
-const SCREENSHOTS_DIR = resolve(ROOT, 'e2e-artifacts')
+const SCREENSHOTS_DIR = resolve(ROOT, SCREENSHOTS_DIRNAME)
 const IMG_EXT = new Set(['.png', '.webp', '.jpg', '.jpeg'])
 // Nightly debug-APK build — written by tools/spec/nightly-run.mjs, read-only here.
 // Web Push: VAPID key and subscriptions live in state/push.json (gitignored with the rest of state/).
@@ -188,14 +189,16 @@ const DOWNLOADS_DIR = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state
 // gathered, not spec, and nothing here should ever end up in the stub
 // registry by accident.
 const VOTES_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'suggestion-votes.json')
-const E2E_JSON_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'e2e-results.json')
-const SCREENSHOTS_JSON_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'screenshots-results.json')
+const E2E_JSON_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', STATE_FILES.e2eJson)
+const SCREENSHOTS_JSON_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', STATE_FILES.screenshotsJson)
 // Vitest's own JSON reporter (Jest-compatible shape) — written by
 // tools/spec/record-test-run.mjs's unit suite alongside its normal stdout
 // reporter, read-only here. Gives the Tests tab per-file pass/fail for the
 // unit suite's "green dots per module" square the same way E2E_JSON_FILE
 // already does for e2e.
-const UNIT_JSON_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', 'unit-results.json')
+const UNIT_JSON_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', STATE_FILES.unitJson)
+const MUTATION_JSON_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', STATE_FILES.mutationJson)
+const COVERAGE_JSON_FILE = resolve(ROOT, 'tools', 'spec-web', 'documentation', 'state', STATE_FILES.coverageJson)
 const E2E_DIR = resolve(ROOT, 'e2e')
 const DEVICES_TS_FILE = resolve(ROOT, 'e2e', 'devices.ts')
 // Temporary ART review tab — browses whatever's under the image-gen
@@ -750,44 +753,9 @@ async function parseDevicesMeta() {
   let src
   try { src = await readFile(DEVICES_TS_FILE, 'utf8') } catch { return { overview: '', devices: [] } }
   const overview = nearestDocComment(src, 'export const DEVICES')
-  const devices = []
-  const re = /id:\s*'([^']+)'[\s\S]*?label:\s*'([^']+)'[\s\S]*?note:\s*'((?:[^'\\]|\\.)*)'/g
-  let m
-  while ((m = re.exec(src))) {
-    devices.push({ id: m[1], label: m[2], note: m[3].replace(/\\'/g, "'") })
-  }
+  const devices = parseDevicesSrc(src)
   devicesMetaCache = { overview, devices }
   return devicesMetaCache
-}
-
-/**
- * Flattens Playwright's own JSON reporter output (`suites[]`, recursively
- * nested for `describe` blocks, each eventually holding `specs[].tests[]`)
- * into one row per test — the real per-run title/status/duration, not a
- * second parse of the human-readable stdout summary (see record-test-run.mjs
- * for why both reporters run side by side).
- */
-function flattenPlaywrightJson(report) {
-  const rows = []
-  function walk(suite, file) {
-    const f = suite.file || file
-    for (const spec of suite.specs || []) {
-      for (const t of spec.tests || []) {
-        const result = t.results?.[t.results.length - 1]
-        rows.push({
-          file: spec.file || f,
-          line: spec.line ?? null,
-          title: spec.title,
-          project: t.projectName ?? null,
-          status: result?.status ?? t.status ?? 'unknown',
-          duration: result?.duration ?? null,
-        })
-      }
-    }
-    for (const child of suite.suites || []) walk(child, f)
-  }
-  for (const s of report.suites || []) walk(s, s.file)
-  return rows
 }
 
 /**
@@ -813,7 +781,7 @@ async function testDetails(suiteName) {
     if (!byFile.has(row.file)) byFile.set(row.file, [])
     let deepLink = null, note = null
     if (suiteName === 'screenshots') {
-      const m = /^(.*) — (portrait|landscape)$/.exec(row.title)
+      const m = SCREENSHOT_TITLE_RE.exec(row.title)
       if (m) {
         const dev = devices.find((d) => d.label === m[1])
         if (dev) { deepLink = { device: dev.id, portrait: m[2] === 'portrait' ? 1 : 0 }; note = dev.note }
@@ -858,12 +826,6 @@ async function testDetails(suiteName) {
 // entirely: it needs no assumption about what either machine calls its own
 // repo root, only that the test file lives under src/ — true for every
 // vitest file in this repo.
-function relFromTestName(name) {
-  const norm = String(name).replace(/\\/g, '/')
-  const idx = norm.indexOf('/src/')
-  return idx >= 0 ? norm.slice(idx + 1) : norm
-}
-
 async function unitDetails() {
   let report
   try { report = JSON.parse(await readFile(UNIT_JSON_FILE, 'utf8')) } catch { return { available: false } }
@@ -878,6 +840,7 @@ async function unitDetails() {
     // formatting and expects a number either way.
     return {
       file: rel,
+      layer: testLayer(rel),
       status: r.status === 'passed' ? 'pass' : 'fail',
       passed, failed, total: assertions.length,
       duration: (r.endTime != null && r.startTime != null) ? Math.round(r.endTime - r.startTime) : null,
@@ -889,7 +852,13 @@ async function unitDetails() {
     }
   })
   files.sort((a, b) => a.file.localeCompare(b.file))
-  return { available: true, generatedAt: report.startTime ?? null, files }
+  // Per-layer totals for the Tests page; durations are summed per file, so they show where the time goes, not wall time.
+  const layers = TEST_LAYERS.map((layer) => {
+    const fs = files.filter((x) => x.layer === layer)
+    return { layer, files: fs.length, tests: fs.reduce((a, x) => a + x.total, 0), failed: fs.reduce((a, x) => a + x.failed, 0),
+      durationMs: fs.reduce((a, x) => a + (x.duration ?? 0), 0) }
+  }).filter((l) => l.files)
+  return { available: true, generatedAt: report.startTime ?? null, files, layers }
 }
 
 async function listScreenshots() {
@@ -1095,7 +1064,7 @@ const myVote = (votes, voter) => {
  *  prefix of the filename drifts between suite runs (stale + fresh files can
  *  coexist), so we match on the name part and take the most recent mtime. */
 async function findScreenshot(spec) {
-  const re = new RegExp('^\\d+-' + String(spec.screen).replace(/[^a-z0-9-]/gi, '') + '\\.(png|webp|jpe?g)$', 'i')
+  const re = screenshotNameRe(spec.screen)
   let devices
   try { devices = (await readdir(SCREENSHOTS_DIR, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name) } catch { return null }
   if (spec.device && devices.includes(spec.device)) devices = [spec.device, ...devices.filter((d) => d !== spec.device)]
@@ -1771,6 +1740,14 @@ const server = createServer(async (req, res) => {
     // Last-known unit/e2e test run — written by tools/spec/record-test-run.mjs,
     // this endpoint only ever reads. Missing file = "never run yet", not an
     // error, so the Tests tab can render a plain "no run recorded" state.
+    // Last mutation and coverage summaries (S-359); written by record-test-run.mjs, read-only here.
+    if ((path === '/api/tests/mutation' || path === '/api/tests/coverage') && req.method === 'GET') {
+      const file = path.endsWith('mutation') ? MUTATION_JSON_FILE : COVERAGE_JSON_FILE
+      try { json(res, 200, { available: true, ...JSON.parse(await readFile(file, 'utf8')) }) }
+      catch { json(res, 200, { available: false }) }
+      return
+    }
+
     if (path === '/api/test-status' && req.method === 'GET') {
       let data = {}
       try { data = JSON.parse(await readFile(TEST_STATUS_FILE, 'utf8')) } catch { /* no run recorded yet */ }

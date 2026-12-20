@@ -480,6 +480,13 @@
   .stat-card .big{font-size:20px; font-weight:800; margin:.1rem 0}
   .stat-card .big.pass{color:var(--brand)} .stat-card .big.fail{color:var(--red)}
   .stat-card .muted{margin-top:.15rem}
+  /* Test-quality tables (S-359): mutation score per module, coverage against floors. */
+  table.qtable{border-collapse:collapse; font-size:13px; margin-top:.4rem}
+  table.qtable th,table.qtable td{padding:.25rem .6rem; border-bottom:1px solid var(--line); text-align:right}
+  table.qtable th:first-child,table.qtable td:first-child{text-align:left; font-family:ui-monospace,monospace}
+  table.qtable td.low{color:var(--red); font-weight:700} table.qtable td.mid{color:var(--accent)} table.qtable td.ok{color:var(--brand)}
+  .quality-block{margin-top:1rem} .quality-block h3{margin:0 0 .2rem; font-size:14px; color:var(--fg2)}
+  .layer-row{display:flex; flex-wrap:wrap; gap:.4rem .9rem; margin:.2rem 0 .5rem; font-size:13px}
 
 
   /* ── GDPR tab ── */
@@ -910,6 +917,7 @@
         <div class="test-fold-body">
           <div class="test-square">
             <div class="test-square-head"><span>Unit modules</span><span class="muted" id="unitDotsSummary"></span></div>
+            <div class="layer-row" id="unitLayers"></div>
             <div class="dot-grid" id="unitDots"></div>
             <div id="unitDotDetail"></div>
           </div>
@@ -1109,6 +1117,7 @@
       <section class="subpanel on" id="p-downloads-build">
         <div style="flex:1;min-height:0;overflow:auto;padding:.9rem">
           <div id="testStatusRow" class="row"></div>
+          <div id="testQualityRow"></div>
           <div id="buildRow" style="margin-top:.8rem"></div>
           <div class="muted" id="clientLinkRow" style="margin-top:.8rem">
             Client-facing link: <a href="/download" target="_blank" rel="noopener">/download</a> (password protected — for handing to someone outside this tool).
@@ -3875,8 +3884,65 @@ async function loadTestStatus() {
     row.appendChild(buildStatCard('Unit tests (vitest)', d.unit))
     row.appendChild(buildStatCard('E2E tests (playwright)', d.e2e))
     row.appendChild(buildStatCard('Screenshots (device matrix)', d.screenshots))
+    // Mutation score (S-359): its summary line already carries score, break and killed/survived counts.
+    row.appendChild(buildStatCard('Mutation score (Stryker)', d.mutation))
+    row.appendChild(buildStatCard('Coverage (unit + component)', d.unit?.coverage ? coverageEntry(d.unit) : null))
   } catch (e) {
     row.textContent = 'Failed to load test status: ' + e
+  }
+  loadTestQuality()
+}
+
+// Coverage rides on the unit run's entry; its own card is pass/fail against coverage-floors.json, not the test result.
+function coverageEntry(unit) {
+  const c = unit.coverage
+  return { status: c.belowFloor ? 'fail' : 'pass', timestamp: unit.timestamp,
+    summary: `${c.lines}% lines · ${c.branches}% branches`, command: c.belowFloor ? 'below a floor' : 'all floors met' }
+}
+
+const pctClass = (v, low, high) => v == null ? '' : v < low ? 'low' : v < high ? 'mid' : 'ok'
+
+// Mutation score per module (weakest first) and coverage per floor: where new tests would catch the most.
+async function loadTestQuality() {
+  const box = $('#testQualityRow'); if (!box) return
+  box.replaceChildren()
+  const [mut, cov] = await Promise.all([
+    fetch('/api/tests/mutation').then((r) => r.json()).catch(() => ({})),
+    fetch('/api/tests/coverage').then((r) => r.json()).catch(() => ({})),
+  ])
+  if (mut.available) {
+    const block = el('div', 'quality-block')
+    block.appendChild(el('h3', null, `Mutation score per module — ${mut.score}% overall, gate ${mut.break}%`))
+    block.appendChild(el('div', 'muted', 'Share of deliberate small bugs (mutants) the tests catch. Survived = a bug of that shape would ship unnoticed; no coverage = no test runs that code. as of ' + (fmtWhen(mut.timestamp) || 'unknown')))
+    const t = el('table', 'qtable')
+    t.innerHTML = '<tr><th>Module</th><th>Score</th><th>Killed</th><th>Survived</th><th>No coverage</th></tr>'
+    Object.entries(mut.files || {}).sort((a, b) => (a[1].score ?? 0) - (b[1].score ?? 0)).forEach(([file, m]) => {
+      const tr = el('tr')
+      tr.appendChild(el('td', null, file.replace(/^.*?(?=src\/)/, '')))
+      tr.appendChild(el('td', pctClass(m.score, 60, 80), m.score == null ? '—' : m.score + '%'))
+      for (const k of ['killed', 'survived', 'noCoverage']) tr.appendChild(el('td', null, String((m[k] ?? 0) + (k === 'killed' ? (m.timeout ?? 0) : 0))))
+      t.appendChild(tr)
+    })
+    block.appendChild(t)
+    box.appendChild(block)
+  }
+  if (cov.available) {
+    const block = el('div', 'quality-block')
+    block.appendChild(el('h3', null, `Coverage against its floors — ${cov.total.lines}% lines overall (floor ${cov.floor.lines}%)`))
+    block.appendChild(el('div', 'muted', 'Floors are a tripwire against deleted or skipped tests, not a target: the mutation score says whether tests catch bugs. as of ' + (fmtWhen(cov.timestamp) || 'unknown')))
+    const t = el('table', 'qtable')
+    t.innerHTML = '<tr><th>Modules</th><th>Lines</th><th>Branches</th><th>Functions</th></tr>'
+    for (const m of cov.modules || []) {
+      const tr = el('tr')
+      tr.appendChild(el('td', null, m.pattern))
+      for (const k of ['lines', 'branches', 'functions']) {
+        const floor = m.floor?.[k]
+        tr.appendChild(el('td', m.below.includes(k) ? 'low' : 'ok', m[k] == null ? '—' : `${m[k]}% (≥${floor})`))
+      }
+      t.appendChild(tr)
+    }
+    block.appendChild(t)
+    box.appendChild(block)
   }
 }
 
@@ -4321,9 +4387,21 @@ async function loadE2eDots() {
     renderDotGrid(grid, detail, files)
     summary.textContent = foldSummary(files)
     fold.textContent = d.available ? foldSummary(files) : 'no recorded run yet'
+    renderLayers($('#unitLayers'), d.layers || [])
   } catch (e) {
     grid.textContent = 'Failed to load: ' + e
   }
+}
+
+// One line per test layer (unit, property, component, tools): count, failures and summed per-file time.
+const LAYER_LABELS = { unit: 'Unit', property: 'Property', component: 'Component (jsdom)', tools: 'Tooling' }
+function renderLayers(box, layers) {
+  if (!box) return
+  box.replaceChildren(...layers.map((l) => {
+    const span = el('span', l.failed ? 'fail' : 'muted', `${LAYER_LABELS[l.layer] || l.layer}: ${l.tests} tests in ${l.files} files · ${(l.durationMs / 1000).toFixed(1)}s${l.failed ? ` · ${l.failed} failed` : ''}`)
+    if (l.failed) span.style.color = 'var(--red)'
+    return span
+  }))
 }
 
 async function loadUnitDots() {

@@ -13,7 +13,8 @@
  * build (its own worktree) run at the same time; --serial runs everything one by one (less memory).
  *
  * Usage: node tools/spec/nightly-run.mjs [--apk-only] [--debug-only] [--master-only] [--no-master] [--serial] [--only a,b]
- *   --only takes worker names (web-build, unit, e2e, screenshots, apk-debug, apk-prod, master-build); screenshots runs only when named here
+ *   --only takes worker names (web-build, unit, e2e, screenshots, mutation, apk-debug, apk-prod, master-build); screenshots and
+ *   mutation run only when named here
  * Env:   BUILD_FORCE=1 builds even when up to date; BUILD_SOURCE=WI-n labels the debug card; NIGHTLY_LOG keeps parallel runs
  *        apart; PHASE_PARENT names the checklist group the stages report under (default "Nightly").
  * Log:   tools/spec-web/documentation/state/nightly-log.txt (overwritten each run; also echoed to stdout).
@@ -63,7 +64,7 @@ function plan() {
   } else if (has('--master-only')) p = { first: [], lanes: [['master-build']] }
   else {
     const main = []
-    if (!apkOnly) main.push('web-build', 'unit', 'e2e')   // screenshots: manual only (--only screenshots)
+    if (!apkOnly) main.push('web-build', 'unit', 'e2e')   // screenshots, mutation: manual only (--only screenshots,mutation)
     main.push('apk-debug')
     if (!has('--debug-only')) main.push('apk-prod')   // after the debug APK: both build into android/
     p = { first: [], lanes: [main, ...(!has('--no-master') && !apkOnly ? [['master-build']] : [])] }

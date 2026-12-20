@@ -135,6 +135,8 @@ export const JOBS = {
   unit: command('unit tests', 'unit tests', ['tools/spec/record-test-run.mjs', 'unit'], 30 * MIN, 10 * MIN),
   e2e: command('e2e tests', 'e2e tests', ['tools/spec/record-test-run.mjs', 'e2e'], 60 * MIN, 15 * MIN),
   screenshots: command('screenshots tests', 'screenshots tests', ['tools/spec/record-test-run.mjs', 'screenshots'], 90 * MIN, 20 * MIN),
+  // Stryker prints progress every few seconds, so a 10 min silence means it hung.
+  mutation: command('mutation tests', 'mutation tests', ['tools/spec/record-test-run.mjs', 'mutation'], 30 * MIN, 10 * MIN),
   'apk-debug': apkDebug,
   'apk-prod': apkProd,
   'master-build': masterBuild,
