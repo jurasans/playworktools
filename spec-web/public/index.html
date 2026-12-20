@@ -941,6 +941,17 @@
           </div>
         </div>
       </div>
+
+      <div class="test-fold" id="foldMutation">
+        <div class="test-fold-head">
+          <span class="chev">▾</span>
+          <strong>Mutation Score</strong>
+          <span class="muted" id="mutationFoldSummary"></span>
+        </div>
+        <div class="test-fold-body">
+          <div class="test-square" id="mutationFoldBody"></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -3922,30 +3933,11 @@ function coverageEntry(unit) {
 
 const pctClass = (v, low, high) => v == null ? '' : v < low ? 'low' : v < high ? 'mid' : 'ok'
 
-// Mutation score per module (weakest first) and coverage per floor: where new tests would catch the most.
+// Coverage per floor under the Build page's cards (the per-module mutation table lives in the Tests tab's Mutation Score fold).
 async function loadTestQuality() {
   const box = $('#testQualityRow'); if (!box) return
   box.replaceChildren()
-  const [mut, cov] = await Promise.all([
-    fetch('/api/tests/mutation').then((r) => r.json()).catch(() => ({})),
-    fetch('/api/tests/coverage').then((r) => r.json()).catch(() => ({})),
-  ])
-  if (mut.available) {
-    const block = el('div', 'quality-block')
-    block.appendChild(el('h3', null, `Mutation score per module — ${mut.score}% overall, gate ${mut.break}%`))
-    block.appendChild(el('div', 'muted', 'Share of deliberate small bugs (mutants) the tests catch. Survived = a bug of that shape would ship unnoticed; no coverage = no test runs that code. as of ' + (fmtWhen(mut.timestamp) || 'unknown')))
-    const t = el('table', 'qtable')
-    t.innerHTML = '<tr><th>Module</th><th>Score</th><th>Killed</th><th>Survived</th><th>No coverage</th></tr>'
-    Object.entries(mut.files || {}).sort((a, b) => (a[1].score ?? 0) - (b[1].score ?? 0)).forEach(([file, m]) => {
-      const tr = el('tr')
-      tr.appendChild(el('td', null, file.replace(/^.*?(?=src\/)/, '')))
-      tr.appendChild(el('td', pctClass(m.score, 60, 80), m.score == null ? '—' : m.score + '%'))
-      for (const k of ['killed', 'survived', 'noCoverage']) tr.appendChild(el('td', null, String((m[k] ?? 0) + (k === 'killed' ? (m.timeout ?? 0) : 0))))
-      t.appendChild(tr)
-    })
-    block.appendChild(t)
-    box.appendChild(block)
-  }
+  const cov = await fetch('/api/tests/coverage').then((r) => r.json()).catch(() => ({}))
   if (cov.available) {
     const block = el('div', 'quality-block')
     block.appendChild(el('h3', null, `Coverage against its floors — ${cov.total.lines}% lines overall (floor ${cov.floor.lines}%)`))
@@ -4449,6 +4441,31 @@ async function loadE2eDots() {
   }
 }
 
+// Tests tab: mutation score per module, weakest first, from the last Stryker run (S-359). Folded by default.
+async function loadMutationFold() {
+  const body = $('#mutationFoldBody'), fold = $('#mutationFoldSummary')
+  if (!body) return
+  const mut = await fetch('/api/tests/mutation').then((r) => r.json()).catch(() => ({}))
+  if (!mut.available) { fold.textContent = 'no recorded run yet'; body.replaceChildren(el('div', 'muted', 'Run: node tools/spec/record-test-run.mjs mutation (about 17 min)')); return }
+  const pass = mut.score != null && mut.score >= mut.break
+  fold.textContent = `${mut.score}% (gate ${mut.break}%) · ${Object.keys(mut.files || {}).length} modules`
+  fold.style.color = pass ? '' : 'var(--red)'
+  const head = el('div', 'test-square-head')
+  head.appendChild(el('span', null, 'Per module, weakest first'))
+  head.appendChild(el('span', 'muted', 'as of ' + (fmtWhen(mut.timestamp) || 'unknown')))
+  const note = el('div', 'muted', 'Share of deliberate small bugs (mutants) the tests catch. Survived = a bug of that shape would ship unnoticed; no coverage = no test runs that code.')
+  const t = el('table', 'qtable')
+  t.innerHTML = '<tr><th>Module</th><th>Score</th><th>Killed</th><th>Survived</th><th>No coverage</th></tr>'
+  Object.entries(mut.files || {}).sort((a, b) => (a[1].score ?? 0) - (b[1].score ?? 0)).forEach(([file, m]) => {
+    const tr = el('tr')
+    tr.appendChild(el('td', null, file.replace(/^.*?(?=src\/)/, '')))
+    tr.appendChild(el('td', pctClass(m.score, 60, 80), m.score == null ? '—' : m.score + '%'))
+    for (const k of ['killed', 'survived', 'noCoverage']) tr.appendChild(el('td', null, String((m[k] ?? 0) + (k === 'killed' ? (m.timeout ?? 0) : 0))))
+    t.appendChild(tr)
+  })
+  body.replaceChildren(head, note, t)
+}
+
 // One line per test layer (unit, property, component, tools): count, failures and summed per-file time.
 const LAYER_LABELS = { unit: 'Unit', property: 'Property', component: 'Component (jsdom)', tools: 'Tooling' }
 function renderLayers(box, layers) {
@@ -4486,6 +4503,7 @@ function ensureTestsLoaded() {
   testsLoaded = true
   loadE2eDots()
   loadUnitDots()
+  loadMutationFold()
   loadScreenshots()
 }
 
